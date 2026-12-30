@@ -219,7 +219,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v2.6-rtdb-direct</span>
+      <span class="welcome-ver">v2.7-eta-smooth</span>
       <p class="welcome-sub">Hybrid RTDB Live + Firestore Routes · භූමිකාව තෝරන්න</p>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">
@@ -415,8 +415,9 @@
     let currentHeadingDeg = 0, hasStartedDriving = false, vehicleColorMode = "draft", gpsWatchId = null, autoRecording = false, autoTrail = [];
     let activeRouteId = null;
 
-    // Marker reuse & glide state
-    const glideStateMap = new Map(); // routeId -> { pos: [lat,lng], target: [lat,lng], speedMps, source, ageSec, lastJumpM, lastGapSec, lastWarn }
+    // Marker reuse, glide & ETA smoothing state
+    const glideStateMap = new Map();
+    const etaSmoothMap = new Map();
     const vanMarkersMap = new Map();
     const noteMarkersMap = new Map();
     const tetherLinesMap = new Map();
@@ -516,7 +517,6 @@
       return true;
     }
 
-    // Pure RTDB/SIM target without routePt blending
     function getEffectiveRoutePosition(r, nowMs = Date.now()) {
       const gpsUpdatedAt = Number(r.gpsUpdatedAt || 0);
       const hasLiveGps = Number.isFinite(Number(r.liveLat)) && Number.isFinite(Number(r.liveLng)) && gpsUpdatedAt > 0 && (nowMs - gpsUpdatedAt) <= LIVE_GPS_MAX_AGE_MS;
@@ -807,6 +807,7 @@
       tetherLinesMap.forEach(l => map.removeLayer(l)); tetherLinesMap.clear();
       routeLinesMap.forEach(arr => arr.forEach(l => map.removeLayer(l))); routeLinesMap.clear();
       clusterMarkersMap.forEach(m => map.removeLayer(m)); clusterMarkersMap.clear();
+      etaSmoothMap.clear();
       lastCustomerMetaSig = "";
     }
 
@@ -900,7 +901,6 @@
         return [...g.pos];
       }
       if (d < 0.3) return [...g.pos];
-      // Constant-speed glide toward RTDB target (slightly faster than speedMps so it catches up smoothly)
       const catchupMps = Math.max(g.speedMps * 1.35, d * 2.2);
       const step = Math.min(d, catchupMps * Math.max(0.008, dt));
       const t = step / d;
@@ -917,7 +917,7 @@
       rangeCircle.setLatLng(originPt); rangeCircle.setRadius(rangeM);
 
       const activeIds = new Set(state.routes.map(r => r.id));
-      vanMarkersMap.forEach((m, id) => { if (!activeIds.has(id)) { map.removeLayer(m); vanMarkersMap.delete(id); } });
+      vanMarkersMap.forEach((m, id) => { if (!activeIds.has(id)) { map.removeLayer(m); vanMarkersMap.delete(id); etaSmoothMap.delete(id); } });
       noteMarkersMap.forEach((m, id) => { if (!activeIds.has(id)) { map.removeLayer(m); noteMarkersMap.delete(id); } });
       tetherLinesMap.forEach((l, id) => { if (!activeIds.has(id)) { map.removeLayer(l); tetherLinesMap.delete(id); } });
       routeLinesMap.forEach((arr, id) => { if (!activeIds.has(id)) { arr.forEach(l => map.removeLayer(l)); routeLinesMap.delete(id); } });
@@ -1000,7 +1000,22 @@
         if (inRange || isApp || isSch || isFin) {
           let sign = ""; if (isApp && r.prevDistToDot !== null && distToDot > r.prevDistToDot + 8) sign = "+";
           r.prevDistToDot = distToDot;
-          cardItems.push({ r, isFin, isSch, isApp, eff, clockText: isFin ? `හෙට ${r.selectedTime}` : (isSch ? `අද ${r.selectedTime}` : fmtClock(distToDot/((r.speedKmh||35)*1000/3600), sign)), subText: isFin ? fmtDist(nearest.dist) : `${sign}${distToDot}m · ${eff.source.toUpperCase()} ${eff.ageSec}s` });
+
+          const rawEtaSec = distToDot / Math.max(0.5, (r.speedKmh || 35) * 1000 / 3600);
+          let smoothEta = etaSmoothMap.get(r.id);
+          if (!Number.isFinite(smoothEta) || Math.abs(rawEtaSec - smoothEta) > 15) {
+            smoothEta = rawEtaSec;
+          } else {
+            const etaAlpha = 1 - Math.exp(-3.0 * Math.max(0.008, lastFrameDt));
+            smoothEta = smoothEta + (rawEtaSec - smoothEta) * etaAlpha;
+          }
+          etaSmoothMap.set(r.id, smoothEta);
+
+          cardItems.push({
+            r, isFin, isSch, isApp, eff,
+            clockText: isFin ? `හෙට ${r.selectedTime}` : (isSch ? `අද ${r.selectedTime}` : fmtClock(smoothEta, sign)),
+            subText: isFin ? fmtDist(nearest.dist) : `${sign}${distToDot}m · ${eff.source.toUpperCase()} ${eff.ageSec}s`
+          });
         }
       }
 
@@ -1145,6 +1160,7 @@
       r.liveLat = startPt[0]; r.liveLng = startPt[1];
       r.gpsHeading = heading; r.gpsAccuracy = 5; r.gpsUpdatedAt = now;
       glideStateMap.set(r.id, { pos: [...startPt], target: [...startPt], speedMps: (r.speedKmh || 35) * 1000 / 3600, lastJumpM: 0, lastGapSec: 0 });
+      etaSmoothMap.delete(r.id);
 
       hasStartedDriving = true; vehicleColorMode = "live"; state.running = true;
       document.getElementById("runBtn").textContent = "▶ Live";
@@ -1254,7 +1270,7 @@
       document.getElementById("menuDrawer").classList.add("hidden");
       if (!confirm("Local, RTDB සහ Firestore වල තියෙන සියලුම පාරවල් මකන්නද?")) return;
       const oldIds = state.routes.map(r => r.id);
-      state.routes = []; glideStateMap.clear(); clearCustomerReuseLayers(); manualSegments = []; unmappedLayerGroup.clearLayers();
+      state.routes = []; glideStateMap.clear(); etaSmoothMap.clear(); clearCustomerReuseLayers(); manualSegments = []; unmappedLayerGroup.clearLayers();
       localStorage.removeItem(STORAGE_KEY);
       if (rtdbEnabled && rtdb) { try { await rtdb.ref("live").remove(); } catch {} }
       if (fsEnabled && fsDb) {
