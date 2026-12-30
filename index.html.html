@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ChoonPaan Radar — Hybrid GPS + Mirror Graph + Lookahead Arrows</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body, #map {
+      margin: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #e5e7eb; font-family: system-ui, "Noto Sans Sinhala", sans-serif;
+    }
+
+    .hud-top {
+      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 600;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      pointer-events: none;
+    }
+    .hud-group { display: flex; gap: 8px; align-items: center; pointer-events: auto; }
+    .chip {
+      border: 1px solid rgba(15,23,42,0.18);
+      background: rgba(255,255,255,0.72); backdrop-filter: blur(8px);
+      color: #0f172a; border-radius: 999px; padding: 8px 12px;
+      font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    .chip.active { background: rgba(15,23,42,0.9); color: #fff; }
+    .chip.amber { background: #d97706; color: #fff; border-color: #d97706; }
+
+    .range-box {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(255,255,255,0.72); backdrop-filter: blur(8px);
+      border: 1px solid rgba(15,23,42,0.18); border-radius: 999px; padding: 4px 8px;
+      font-size: 12px; font-weight: 800; color: #0f172a;
+    }
+    .range-box button {
+      width: 26px; height: 26px; border-radius: 50%; border: 0;
+      background: rgba(15,23,42,0.9); color: #fff; font-size: 15px; font-weight: 800; cursor: pointer;
+    }
+
+    .sync-pill {
+      position: fixed; top: 58px; left: 12px; z-index: 620;
+      padding: 4px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 900;
+      background: rgba(15,23,42,0.86); color: #fde047; pointer-events: none;
+    }
+
+    .me-wrap { position: relative; width: 22px; height: 22px; }
+    .me-core { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #2563eb; border: 2px solid #fff; }
+    .me-ring { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 2px solid #2563eb; opacity: 0; animation: pulse 2.2s infinite ease-out; }
+    .me-ring:nth-child(2) { animation-delay: 1.1s; }
+    @keyframes pulse { 0% { transform: scale(1); opacity: 0.75; } 100% { transform: scale(4.2); opacity: 0; } }
+
+    .pin-wrap { position: relative; width: 28px; height: 28px; }
+    .pin-core { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #f59e0b; border: 2.5px solid #0f172a; }
+
+    .van-marker-host, .cluster-marker-host, .arrow-marker-host, .veh-host, .turn-arrow-host, .flag-host, .note-host {
+      background: transparent; border: 0; overflow: visible !important;
+    }
+    .van-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; transform: translate(-50%, -50%); cursor: pointer; }
+    .van-badge { width: 34px; height: 34px; border-radius: 50%; background: #0f172a; color: #fff; border: 2.5px solid #dc2626; display: grid; place-items: center; font-size: 15px; }
+    .van-badge.finished { border-color: #64748b; background: #475569; }
+    .van-badge.scheduled { border-color: #2563eb; background: #1e3a8a; }
+    .van-name-tag { padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 900; color: #fff; background: #dc2626; border: 1.5px solid #fff; white-space: nowrap; }
+    .van-name-tag.scheduled { background: #2563eb; } .van-name-tag.finished { background: #64748b; }
+    .van-src-tag { padding: 0 5px; border-radius: 999px; font-size: 8.5px; font-weight: 900; color: #0f172a; background: #fde047; border: 1px solid #0f172a; white-space: nowrap; }
+    .van-src-tag.gps { background: #22c55e; color: #fff; border-color: #fff; }
+
+    .bell-cluster-wrap { position: relative; width: 34px; height: 34px; display: flex; flex-direction: column; align-items: center; justify-content: center; transform: translate(-50%, -50%); cursor: pointer; }
+    .bell-btn { position: relative; width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid #fff; color: #fff; display: grid; place-items: center; font-size: 14px; }
+    .bell-btn.live-red { background: #ef4444; animation: bellPulse 0.85s infinite ease-in-out; }
+    .bell-btn.scheduled-blue { background: #2563eb; } .bell-btn.finished-grey { background: #64748b; }
+    .bell-btn.alarm-active { outline: 3px solid #16a34a; }
+    .bell-multi-dot { position: absolute; top: -2px; right: -2px; width: 11px; height: 11px; border-radius: 50%; background: #f59e0b; border: 2px solid #fff; }
+    .bell-active-tag { margin-top: 2px; padding: 1px 5px; border-radius: 999px; background: #16a34a; color: #fff; border: 1.5px solid #fff; font-size: 8.5px; font-weight: 900; white-space: nowrap; }
+    @keyframes bellPulse { 0%, 100% { opacity: 1; transform: scale(1.14); } 50% { opacity: 0.35; transform: scale(0.94); } }
+
+    .plane-seg-icon { display: grid; place-items: center; font-size: 13px; text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff; pointer-events: none; }
+    .plane-gap-label { font-size: 10.5px; font-weight: 900; white-space: nowrap; text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff; pointer-events: none; }
+    .flow-dash { stroke-dasharray: 9, 9; animation: flowMove 0.9s linear infinite; }
+    @keyframes flowMove { to { stroke-dashoffset: -18; } }
+
+    .gmaps-fab { position: fixed; right: 12px; bottom: 184px; z-index: 640; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(15,23,42,0.22); background: rgba(255,255,255,0.72); display: grid; place-items: center; cursor: pointer; }
+    .bottom-dock { position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 610; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; pointer-events: none; }
+    .dock-col { min-width: 0; display: flex; flex-direction: column; gap: 5px; pointer-events: none; }
+    .dock-col.empty { visibility: hidden; }
+    .dock-col:not(.empty) .dock-scroll, .dock-col:not(.empty) .group-title { pointer-events: auto; }
+    .group-title { font-size: 10px; font-weight: 900; text-align: center; padding: 3px 6px; border-radius: 999px; background: rgba(255,255,255,0.72); border: 1px solid rgba(15,23,42,0.18); }
+    .group-title.approaching { color: #991b1b; } .group-title.scheduled { color: #1e40af; } .group-title.finished { color: #334155; }
+    .dock-scroll { height: 136px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; scrollbar-width: none; }
+    .dock-scroll::-webkit-scrollbar { display: none; }
+    .node-card { background: rgba(255,255,255,0.84); backdrop-filter: blur(7px); border: 1.5px solid rgba(15,23,42,0.2); border-radius: 13px; padding: 6px 7px; color: #0f172a; cursor: pointer; display: grid; gap: 2px; }
+    .node-card.scheduled-card { border-color: rgba(37,99,235,0.65); background: rgba(219,234,254,0.8); }
+    .node-card.muted { background: rgba(226,232,240,0.8); }
+    .nc-top { display: flex; justify-content: space-between; gap: 4px; }
+    .nc-name { font-size: 10px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nc-name.red { color: #991b1b; } .nc-name.blue { color: #1e40af; } .nc-name.grey { color: #334155; }
+    .nc-clock { font-family: ui-monospace, Consolas, monospace; font-size: 9px; font-weight: 900; white-space: nowrap; }
+    .nc-sub { font-size: 9px; font-weight: 800; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nc-actions { display: flex; gap: 4px; }
+    .nc-btn { flex: 1; border: 0; border-radius: 6px; padding: 3px 4px; font-size: 9px; font-weight: 800; background: #0f172a; color: #fff; cursor: pointer; }
+    .nc-btn.alt { background: #d97706; }
+
+    .menu-drawer { position: fixed; top: 58px; right: 12px; z-index: 740; width: 240px; background: rgba(255,255,255,0.98); border: 1px solid rgba(15,23,42,0.16); border-radius: 16px; padding: 8px; display: grid; gap: 6px; box-shadow: 0 12px 28px rgba(15,23,42,0.2); }
+    .menu-item { width: 100%; border: 1px solid rgba(15,23,42,0.12); background: #fff; color: #0f172a; border-radius: 11px; padding: 8px 10px; font-size: 12px; font-weight: 800; text-align: left; cursor: pointer; }
+    .menu-item.active-tab { background: #0f172a; color: #fff; } .menu-item.danger { color: #b91c1c; }
+
+    .mode-switch { position: fixed; top: 88px; left: 12px; right: 12px; z-index: 600; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .mode-btn { border: 1.5px solid #cbd5e1; border-radius: 14px; padding: 10px 8px; background: rgba(255,255,255,0.94); color: #0f172a; font-size: 12.5px; font-weight: 900; cursor: pointer; }
+    .mode-btn.selected { background: #0f172a; color: #fff; border-color: #0f172a; }
+
+    .veh-wrap { position: relative; width: 46px; height: 46px; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; }
+    .veh-arrow { position: absolute; top: -14px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 14px solid #dc2626; }
+    .veh-body { width: 36px; height: 36px; border-radius: 50%; background: #f59e0b; border: 3px solid #0f172a; display: grid; place-items: center; font-size: 18px; }
+    .veh-body.live { background: #dc2626; } .veh-body.scheduled { background: #2563eb; } .veh-body.finished { background: #64748b; }
+    .flag-pin { transform: translate(-50%, -100%); display: inline-flex; padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 900; color: #fff; border: 2px solid #0f172a; white-space: nowrap; }
+    .flag-pin.start { background: #16a34a; } .flag-pin.end { background: #b91c1c; }
+    .customer-note-badge { transform: translate(-50%, -175%); background: #0f172a; color: #fde047; border: 2px solid #fff; border-radius: 10px; padding: 3px 8px; font-size: 10.5px; font-weight: 900; white-space: nowrap; }
+    .dir-arrow-btn { width: 42px; height: 42px; border-radius: 50%; transform: translate(-50%, -50%); background: #0f172a; border: 3px solid #f59e0b; display: grid; place-items: center; cursor: pointer; color: #fff; font-weight: 900; }
+
+    .end-point-fab { position: fixed; left: 16px; bottom: 158px; z-index: 720; border: 2.5px solid #fff; border-radius: 999px; padding: 10px 16px; background: #dc2626; color: #fff; font-size: 12.5px; font-weight: 900; cursor: pointer; }
+    .bottom-panel { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 650; background: rgba(255,255,255,0.96); border: 1.5px solid rgba(15,23,42,0.2); border-radius: 20px; padding: 12px; display: grid; gap: 8px; }
+    .status-line { font-size: 12px; font-weight: 800; color: #0f172a; background: #f1f5f9; border-radius: 10px; padding: 7px 10px; text-align: center; }
+    .ctrl-row { display: flex; gap: 8px; align-items: center; }
+    .ctrl-btn { flex: 1; border: 0; border-radius: 12px; padding: 10px 8px; font-size: 12px; font-weight: 900; cursor: pointer; background: #0f172a; color: #fff; }
+    .ctrl-btn.go { background: #16a34a; } .ctrl-btn.stop { background: #dc2626; } .ctrl-btn.amber { background: #d97706; } .ctrl-btn.blue { background: #2563eb; }
+    .ctrl-btn.unmapped-on { outline: 3px solid #0f172a; background: #f59e0b; color: #0f172a; }
+    .ctrl-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .speed-box { display: inline-flex; align-items: center; gap: 6px; background: #e2e8f0; border-radius: 12px; padding: 4px 6px; font-size: 12px; font-weight: 900; }
+    .speed-box button { width: 30px; height: 30px; border-radius: 9px; border: 0; background: #0f172a; color: #fff; font-size: 17px; font-weight: 900; cursor: pointer; }
+
+    .black-page { position: fixed; inset: 0; z-index: 1200; background: #05070b; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; }
+    .black-launch-btn { display: inline-flex; align-items: center; gap: 12px; background: #facc15; color: #0f172a; border: 4px solid #fef08a; border-radius: 999px; padding: 18px 28px; font-size: 17px; font-weight: 900; cursor: pointer; }
+    .black-back-link { background: transparent; color: #94a3b8; border: 1px solid #334155; border-radius: 999px; padding: 8px 18px; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .full-page { position: fixed; inset: 0; z-index: 1210; background: #0f172a; color: #fff; display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow-y: auto; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; }
+    .page-card { background: #1e293b; border: 1.5px solid #334155; border-radius: 16px; padding: 14px; display: grid; gap: 6px; cursor: pointer; }
+    .page-card.active { border-color: #facc15; }
+    .timing-choice-btn { width: 100%; border: 1.5px solid #475569; border-radius: 14px; padding: 13px; background: #1e293b; color: #fff; font-size: 14px; font-weight: 800; text-align: left; cursor: pointer; }
+
+    .modal { position: fixed; inset: 0; z-index: 950; background: rgba(15,23,42,0.48); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .modal-card { width: 100%; max-width: 410px; background: #fff; color: #0f172a; border-radius: 22px; padding: 16px; display: grid; gap: 10px; max-height: 86dvh; overflow-y: auto; }
+    .modal-card input, .modal-card select, .modal-card textarea, .modal-card button { width: 100%; border-radius: 12px; border: 1px solid #cbd5e1; padding: 9px 11px; font-size: 13px; font-family: inherit; background: #fff; color: #0f172a; }
+    .slot-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 14px; padding: 10px; display: grid; gap: 8px; }
+    .slot-row { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 6px; align-items: center; }
+    .van-detail-card { background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 16px; padding: 12px; display: grid; gap: 8px; font-size: 12px; }
+    .slot-alarm-row { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 8px 10px; display: grid; gap: 6px; }
+    .set-alarm-btn { width: 100%; border: 0; border-radius: 10px; padding: 7px 10px; font-size: 11.5px; font-weight: 900; cursor: pointer; background: #d97706; color: #fff; }
+    .stepper-box { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #f1f5f9; border: 1.5px solid #cbd5e1; border-radius: 14px; padding: 8px 12px; }
+    .stepper-btn { width: 44px !important; height: 44px; border-radius: 12px !important; background: #0f172a !important; color: #fff !important; border: 0 !important; font-size: 22px !important; font-weight: 900 !important; cursor: pointer; }
+    .row-item { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 10px 12px; display: grid; gap: 5px; font-size: 12px; }
+    .modal-card button.green { background: #16a34a; color: #fff; border: 0; font-weight: 800; cursor: pointer; }
+    .modal-card button.red { background: #dc2626; color: #fff; border: 0; font-weight: 800; cursor: pointer; }
+    .modal-card button.blue { background: #2563eb; color: #fff; border: 0; font-weight: 800; cursor: pointer; }
+    .modal-card button.grey { background: #64748b; color: #fff; border: 0; font-weight: 800; cursor: pointer; }
+    .modal-card button.close { background: #0f172a; color: #fff; border: 0; font-weight: 700; cursor: pointer; }
+    .ring-bell { font-size: 48px; margin: 0 auto; animation: bellShake 0.45s infinite alternate ease-in-out; }
+    @keyframes bellShake { 0% { transform: rotate(-18deg); } 100% { transform: rotate(18deg); } }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div class="sync-pill" id="syncPill">Sync: Connecting...</div>
+
+  <div class="hud-top">
+    <div class="hud-group" id="customerHudGroup">
+      <div class="range-box">
+        <button onclick="stepRange(-1)">−</button>
+        <span id="rangeLabel">2.0 km</span>
+        <button onclick="stepRange(1)">+</button>
+      </div>
+      <button class="chip active" id="runBtn" onclick="toggleRun()">▶ Live</button>
+    </div>
+    <div class="hud-group" id="vendorHudGroup" style="display:none">
+      <button class="chip amber" onclick="openBlackLaunchPage()">🎮 ගමන</button>
+    </div>
+    <div class="hud-group">
+      <button class="chip" onclick="toggleMenuDrawer()">☰</button>
+    </div>
+  </div>
+
+  <div class="menu-drawer hidden" id="menuDrawer">
+    <button class="menu-item active-tab" id="tabCustomer" onclick="setRole('customer')">Customer (පාරිභෝගික)</button>
+    <button class="menu-item" id="tabVendor" onclick="setRole('vendor')">වෙළෙන්දා (Vendor)</button>
+    <button class="menu-item" onclick="forcePullCloudNow()">🔄 Force Sync Now</button>
+    <button class="menu-item" onclick="openBlackLaunchPage()">🎮 ගමන ආරම්භ කරන්න</button>
+    <button class="menu-item sim-only" onclick="openTestCoordModal()">📍 Test Pin Coordinate</button>
+    <button class="menu-item" onclick="openProfileModal()">Profile</button>
+    <button class="menu-item danger" onclick="clearSavedRoutes()">🗑️ සේවය කළ පාරවල් මකන්න (Cloud + Local)</button>
+  </div>
+
+  <button class="gmaps-fab" id="gmapsFab" title="Center Live Location" onclick="centerMe()">📍</button>
+
+  <div class="bottom-dock" id="bottomDock">
+    <div class="dock-col empty" id="colWrapApproaching"><div class="group-title approaching">දැන් එනවා</div><div class="dock-scroll" id="colApproaching"></div></div>
+    <div class="dock-col empty" id="colWrapScheduled"><div class="group-title scheduled">අද එනවා</div><div class="dock-scroll" id="colScheduled"></div></div>
+    <div class="dock-col empty" id="colWrapFinished"><div class="group-title finished">හෙට එනවා</div><div class="dock-scroll" id="colFinished"></div></div>
+  </div>
+
+  <div class="mode-switch hidden" id="vendorModeSwitch">
+    <button class="mode-btn selected sim-only" id="modeManualBtn" onclick="selectMode('manual')">🚗 Manual ක්‍රමය</button>
+    <button class="mode-btn" id="modeAutoBtn" onclick="selectMode('auto')">🤖 Auto GPS</button>
+  </div>
+  <button class="end-point-fab hidden" id="btnEndPoint" onclick="markEndPointAndSave()">🏁 End Point</button>
+  <div class="bottom-panel hidden" id="manualPanel">
+    <div class="status-line" id="manualStatus">වාහනය ඇදගෙන පාරේ තබා ▶ Go ඔබන්න</div>
+    <div class="ctrl-row">
+      <button class="ctrl-btn go" id="btnGoPause" onclick="toggleManualGo()">▶ Go</button>
+      <div class="speed-box">
+        <button onclick="changeSpeed(-10)">−</button>
+        <span id="speedVal">30 km/h</span>
+        <button onclick="changeSpeed(10)">+</button>
+      </div>
+      <button class="ctrl-btn amber" id="btnUturn" onclick="triggerUturn()" disabled>↩ ආපසු</button>
+    </div>
+    <div class="ctrl-row">
+      <button class="ctrl-btn" id="btnUnmappedToggle" onclick="toggleUnmappedMode()">🛣️ Unmapped Path: OFF</button>
+      <button class="ctrl-btn blue" id="btnAddUnmappedPt" onclick="addUnmappedWaypoint()" disabled>+ Unmapped Point</button>
+    </div>
+  </div>
+  <div class="bottom-panel hidden" id="autoPanel">
+    <div class="status-line" id="autoStatus">Auto GPS: Start ඔබා වාහනය පදවන්න</div>
+    <div class="ctrl-row">
+      <button class="ctrl-btn go" id="btnGpsStart" onclick="startAutoGps()">▶ Start GPS</button>
+      <button class="ctrl-btn stop" id="btnGpsStop" onclick="stopAutoGps()" disabled>⏹ අවසන්</button>
+    </div>
+  </div>
+
+  <div class="black-page hidden" id="blackLaunchPage">
+    <button class="black-launch-btn" onclick="openRoutesPage()"><span style="font-size:28px">🚐</span><span>ගමන ආරම්භ කරන්න</span></button>
+    <button class="black-back-link" onclick="closeFullPages()">← සිතියමට</button>
+  </div>
+  <div class="full-page hidden" id="routesPage">
+    <div class="page-header"><strong style="font-size:17px">ඔබ ඇඩ් කරපු පාරවල්</strong><button class="ctrl-btn stop" style="flex:0 0 auto;padding:8px 14px" onclick="closeFullPages()">✕</button></div>
+    <div id="routesPageList" style="display:grid;gap:10px"></div>
+  </div>
+  <div class="full-page hidden" id="routeStartPage">
+    <div class="page-header"><strong id="startPageTitle" style="font-size:17px">පාර</strong><button class="ctrl-btn" style="flex:0 0 auto;padding:8px 14px;background:#334155" onclick="openRoutesPage()">← පාරවල්</button></div>
+    <button class="ctrl-btn stop" style="padding:16px;font-size:15px" onclick="departNowRed()">🔴 මේ දැන්ම පිටත් වෙනවා</button>
+    <div style="font-size:13px;font-weight:900;color:#fde047;margin-top:6px">Time Table (තෝරන්න)</div>
+    <div id="startPageTimings" style="display:grid;gap:8px"></div>
+    <textarea id="pageNoteInput" rows="2" placeholder="Note (කස්ටමර්ස්ලට පෙන්වන පණිවිඩය)"></textarea>
+    <button class="ctrl-btn amber" onclick="savePageNote()">📝 Note එක සේවය කරන්න</button>
+  </div>
+
+  <div class="modal hidden" id="saveRouteModal">
+    <div class="modal-card">
+      <strong>පාර සේවය කරන්න</strong>
+      <input id="inpRouteName" placeholder="පාරට නමක්" />
+      <input id="inpBakery" placeholder="බේකරයේ නම" />
+      <input id="inpDriver" placeholder="රියදුරුගේ නම" />
+      <input id="inpPhone" type="tel" placeholder="දුරකථන අංකය" />
+      <div class="slot-box">
+        <strong style="font-size:12.5px">දින සහ වේලාවන්</strong>
+        <div id="timetableRows" style="display:grid;gap:6px"></div>
+        <button type="button" class="blue" onclick="addTimetableRow()">+ තවත් වේලාවක්</button>
+      </div>
+      <button class="green" id="btnSaveRouteConfirm" onclick="saveVendorRoute()">💾 සේවය කරන්න</button>
+      <button class="close" onclick="closeModals()">වසන්න</button>
+    </div>
+  </div>
+  <div class="modal hidden" id="dayChoiceModal" style="z-index:1300">
+    <div class="modal-card" style="text-align:center">
+      <strong style="font-size:16px">මේ Timing එක අදද හෙටද?</strong>
+      <button class="blue" onclick="confirmTimingDay('scheduled')">🔵 අද (නිල් රථය)</button>
+      <button class="grey" onclick="confirmTimingDay('finished')">⚪ හෙට (අළු රථය)</button>
+    </div>
+  </div>
+  <div class="modal hidden" id="clusterModal">
+    <div class="modal-card"><div style="display:flex;justify-content:space-between;align-items:center"><strong>මෙතනට එන චූන් පාන් රථ</strong><button class="close" style="width:auto;padding:5px 12px" onclick="closeModals()">✕</button></div><div id="clusterBody" style="display:grid;gap:10px"></div></div>
+  </div>
+  <div class="modal hidden" id="alarmModal">
+    <div class="modal-card">
+      <strong id="alTitle">Alarm Set</strong>
+      <div class="row-item" id="alMetaSummary"></div>
+      <div class="stepper-box"><button type="button" class="stepper-btn" onclick="stepAlarmMeters(-50)">−</button><div style="text-align:center"><strong id="alMetersVal" style="font-size:18px">250 m</strong></div><button type="button" class="stepper-btn" onclick="stepAlarmMeters(50)">+</button></div>
+      <select id="alTone"><option value="choonpaan" selected>🎵 චූන් පාන් නාදය</option><option value="loud">🚨 උස් එලාම් නාදය</option></select>
+      <button type="button" class="green" onclick="saveSlotAlarm()">🔔 Alarm Save කරන්න</button>
+      <button type="button" class="red hidden" id="removeAlarmBtn" onclick="removeSlotAlarm()">එලාම් එක අයින් කරන්න</button>
+      <button type="button" class="close" onclick="closeModals()">වසන්න</button>
+    </div>
+  </div>
+  <div class="modal hidden" id="testCoordModal">
+    <div class="modal-card"><strong>Test Pin Coordinate</strong><input id="testCoords" placeholder="7.2946, 80.4495" /><button class="blue" onclick="jumpTestCoord()">Pin ගෙනියන්න</button><button class="close" onclick="closeModals()">වසන්න</button></div>
+  </div>
+  <div class="modal hidden" id="ringModal" style="z-index:1000">
+    <div class="modal-card" style="text-align:center;border:3px solid #dc2626"><div class="ring-bell">🔔</div><strong id="ringTitle" style="font-size:18px;color:#b91c1c">චූන් පාන් ළඟට එනවා!</strong><div id="ringDesc" class="row-item"></div><button class="red" onclick="stopRingingAlarm()">🔇 එලාම් එක නවත්වන්න</button></div>
+  </div>
+  <div class="modal hidden" id="profileModal">
+    <div class="modal-card"><strong>Profile</strong><div class="row-item"><div>භූමිකාව: <span id="profRole">customer</span></div><div>මාර්ග: <span id="profRoutesCount">0</span></div></div><button class="close" onclick="closeModals()">වසන්න</button></div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script>
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBhCC2DKMTw9FG_XBE5VMsYbLKp6omyEC0",
+      authDomain: "choon-paan-admin.firebaseapp.com",
+      projectId: "choon-paan-admin",
+      storageBucket: "choon-paan-admin.firebasestorage.app",
+      messagingSenderId: "177002296289",
+      appId: "1:177002296289:web:b5efea82c4a84ec12218a0",
+      measurementId: "G-TGGVS3B475"
+    };
+    const STORAGE_KEY = "choonpaan_shared_routes_v7", START_POS = [7.2946, 80.4495];
+    const RANGE_STEPS = [0, 500, 1000, 1500, 2000, 3000, 5000, 7500, 10000];
+    const CLIENT_ID = "c_" + Math.random().toString(36).slice(2, 9);
+
+    const OVERPASS_ENDPOINTS = [
+      "https://overpass-api.de/api/interpreter",
+      "https://overpass.kumi.systems/api/interpreter"
+    ];
+
+    const SIMULATOR_ENABLED = true;
+    const LIVE_GPS_MAX_AGE_MS = 15000;
+    const GPS_CLOUD_MIN_INTERVAL_MS = 2500;
+
+    let fsDb = null, fsEnabled = false, isSavingRoute = false, lastCloudWriteMs = 0, lastGpsCloudWriteMs = 0, totalDocsCount = 0;
+    const state = { role: "customer", me: [...START_POS], pin: [...START_POS], hasPin: false, rangeIdx: 4, running: true, selectedId: null, alarms: {}, routes: [] };
+    let map, meMarker, pinMarker, rangeCircle, customerLayerGroup, turnArrowsLayer, unmappedLayerGroup;
+    let vehicleMarker, startMarker, endMarker, routeLine, autoGpsLine;
+    let planePathMarkers = [], clusterRegistry = [], lastPlaneSig = "", activeClusterIdx = null, activeAlarmKey = null, activeAlarmMeters = 250;
+    let lastFrame = performance.now(), audioCtx = null, alarmTimer = null, ringingAlarmKey = null;
+    const roadNodes = new Map();
+    let graphLoaded = false, currentMode = SIMULATOR_ENABLED ? "manual" : "auto", startPos = [...START_POS], endPos = null;
+    let curNodeId = null, nextNodeId = null, prevNodeId = null, segProgress = 0, speedKmh = 30, isMoving = false, awaitingTurnArrow = false;
+    let manualTrail = [], manualSegments = [];
+    let unmappedMode = false, pendingUnmappedTarget = null;
+    let currentHeadingDeg = 0, hasStartedDriving = false, vehicleColorMode = "draft", gpsWatchId = null, autoRecording = false, autoTrail = [];
+    let activeRouteId = null;
+    const smoothPositions = new Map();
+
+    function getOriginPt() { return state.hasPin ? state.pin : state.me; }
+    function distM(a, b) { const R = 6371000, r = x => x*Math.PI/180, dLat = r(b[0]-a[0]), dLng = r(b[1]-a[1]), h = Math.sin(dLat/2)**2 + Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dLng/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+    function fmtDist(m) { return m >= 1000 ? `${(m/1000).toFixed(1)} km` : `${Math.round(m)} m`; }
+    function fmtClock(sec, sign = "") { const s = Math.max(0, Math.round(sec)); return `${sign}${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`; }
+    function bearingDeg(a, b) { const r = x => x*Math.PI/180, dLng = r(b[1]-a[1]), y = Math.sin(dLng)*Math.cos(r(b[0])), x = Math.cos(r(a[0]))*Math.sin(r(b[0])) - Math.sin(r(a[0]))*Math.cos(r(b[0]))*Math.cos(dLng); return (Math.atan2(y,x)*180/Math.PI + 360) % 360; }
+    function angleDiffDeg(a, b) { return Math.abs(((a - b) % 360 + 540) % 360 - 180); }
+    function offsetLatLngByPx(originLatLng, bearing, pxDist) { const p = map.latLngToContainerPoint(originLatLng), rad = (bearing-90)*Math.PI/180, ll = map.containerPointToLatLng([p.x + Math.cos(rad)*pxDist, p.y + Math.sin(rad)*pxDist]); return [ll.lat, ll.lng]; }
+    function parseHHMM(s) { const [h,m] = (s||"08:00").split(":").map(Number); return (isNaN(h)?8:h)*60 + (isNaN(m)?0:m); }
+    function minToAmPm(mins) { const m = ((mins%1440)+1440)%1440, h24 = Math.floor(m/60); return `${String(h24%12||12).padStart(2,"0")}:${String(m%60).padStart(2,"0")} ${h24>=12?"PM":"AM"}`; }
+    function buildMetrics(r) { r.segDist = [0]; let sum = 0; for (let i=1;i<r.coords.length;i++){ sum += distM(r.coords[i-1], r.coords[i]); r.segDist.push(sum); } r.totalDist = sum; }
+    function posAtDistance(r, d) { if (!r.coords.length || r.totalDist <= 0) return r.coords[0]; const dist = Math.max(0, Math.min(r.totalDist, d)); let i = 0; while (i < r.segDist.length-2 && r.segDist[i+1] < dist) i++; const t = (dist - r.segDist[i]) / Math.max(0.001, r.segDist[i+1] - r.segDist[i]); return [r.coords[i][0] + (r.coords[i+1][0]-r.coords[i][0])*t, r.coords[i][1] + (r.coords[i+1][1]-r.coords[i][1])*t]; }
+    function nearestPointOnRoute(r, target) { let bestPt = r.coords[0], bestDist = Infinity; r.coords.forEach(p => { const d = distM(target, p); if (d < bestDist) { bestDist = d; bestPt = p; } }); return { pt: bestPt, dist: bestDist }; }
+
+    function getEffectiveRoutePosition(r, nowMs = Date.now()) {
+      const gpsUpdatedAt = Number(r.gpsUpdatedAt || 0);
+      const hasLiveGps = Number.isFinite(Number(r.liveLat)) && Number.isFinite(Number(r.liveLng)) && gpsUpdatedAt > 0 && (nowMs - gpsUpdatedAt) <= LIVE_GPS_MAX_AGE_MS;
+      if (hasLiveGps) return { pos: [Number(r.liveLat), Number(r.liveLng)], source: "gps", ageSec: Math.max(0, Math.round((nowMs - gpsUpdatedAt) / 1000)) };
+      const baseTraveled = Number(r.traveled) || 0;
+      const speedMps = ((Number(r.speedKmh) || 35) * 1000) / 3600;
+      const refUpdatedAt = Number(r.updatedAt || nowMs);
+      const elapsedSec = r.statusMode === "approaching" ? Math.max(0, (nowMs - refUpdatedAt) / 1000) : 0;
+      let projected = baseTraveled + speedMps * elapsedSec * (Number(r.dir) === -1 ? -1 : 1);
+      if (r.totalDist > 0) { const span = r.totalDist * 2; const mod = ((projected % span) + span) % span; projected = mod <= r.totalDist ? mod : span - mod; }
+      return { pos: posAtDistance(r, projected), source: "sim", ageSec: Math.max(0, Math.round((nowMs - refUpdatedAt) / 1000)) };
+    }
+
+    function normalizeCoords(raw) {
+      let arr = raw;
+      if (typeof raw === "string") { try { arr = JSON.parse(raw); } catch { return []; } }
+      if (!Array.isArray(arr)) return [];
+      return arr.map(p => Array.isArray(p) ? [Number(p[0]), Number(p[1])] : (p && typeof p === "object" ? [Number(p.lat), Number(p.lng)] : null))
+        .filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    }
+
+    function normalizeSegments(raw, fallbackCoords) {
+      let arr = raw;
+      if (typeof raw === "string") { try { arr = JSON.parse(raw); } catch { arr = null; } }
+      if (Array.isArray(arr) && arr.length) {
+        return arr.map(s => ({ coords: normalizeCoords(s.coords), unmapped: !!s.unmapped })).filter(s => s.coords.length >= 2);
+      }
+      return fallbackCoords.length >= 2 ? [{ coords: fallbackCoords, unmapped: false }] : [];
+    }
+
+    function sanitizeRouteForCloud(routeItem, now = Date.now()) {
+      const coords = normalizeCoords(routeItem.coords ?? routeItem.coordsJson);
+      const segments = normalizeSegments(routeItem.segments ?? routeItem.segmentsJson, coords);
+      const safeSlots = Array.isArray(routeItem.slots) ? routeItem.slots.map(s => String(s || "08:00 AM")) : ["08:00 AM"];
+      const safeTimetable = Array.isArray(routeItem.timetable)
+        ? routeItem.timetable.map(t => ({ days: String(t?.days || "Daily"), start: String(t?.start || "07:30"), end: String(t?.end || "10:30") }))
+        : [{ days: "Daily", start: "07:30", end: "10:30" }];
+      const safeId = String(routeItem.id || ("r_" + now)).replace(/[^a-zA-Z0-9_-]/g, "_");
+      const out = {
+        id: safeId,
+        routeName: String(routeItem.routeName || routeItem.name || "පාර"),
+        bakery: String(routeItem.bakery || "බේකරි"),
+        name: String(routeItem.name || "රියදුරු"),
+        phone: String(routeItem.phone || "0770000000"),
+        slots: safeSlots, timetable: safeTimetable,
+        statusMode: ["approaching", "scheduled", "finished"].includes(routeItem.statusMode) ? routeItem.statusMode : "scheduled",
+        selectedTime: String(routeItem.selectedTime || safeSlots[0] || "08:00 AM"),
+        speedKmh: Number.isFinite(Number(routeItem.speedKmh)) ? Number(routeItem.speedKmh) : 35,
+        coordsJson: JSON.stringify(coords),
+        segmentsJson: JSON.stringify(segments),
+        traveled: Number.isFinite(Number(routeItem.traveled)) ? Number(routeItem.traveled) : 0,
+        dir: Number(routeItem.dir) === -1 ? -1 : 1,
+        note: String(routeItem.note || ""),
+        updatedAt: Number(now), writerId: String(CLIENT_ID)
+      };
+      if (Number.isFinite(Number(routeItem.liveLat)) && Number.isFinite(Number(routeItem.liveLng))) {
+        out.liveLat = Number(routeItem.liveLat); out.liveLng = Number(routeItem.liveLng);
+        out.gpsHeading = Number.isFinite(Number(routeItem.gpsHeading)) ? Number(routeItem.gpsHeading) : 0;
+        out.gpsAccuracy = Number.isFinite(Number(routeItem.gpsAccuracy)) ? Number(routeItem.gpsAccuracy) : 0;
+        out.gpsUpdatedAt = Number(routeItem.gpsUpdatedAt || now);
+      }
+      return out;
+    }
+
+    function updateSyncBadge() { const el = document.getElementById("syncPill"); if (fsEnabled) el.textContent = `Sync: Firestore Live (${state.routes.length}/${totalDocsCount})`; }
+
+    function dedupeRoutes(list) {
+      const seen = new Map();
+      for (const raw of list) {
+        if (!raw) continue;
+        const coords = normalizeCoords(raw.coords ?? raw.coordsJson);
+        if (coords.length < 2) continue;
+        const segments = normalizeSegments(raw.segments ?? raw.segmentsJson, coords);
+        const r = { ...raw, coords, segments };
+        const key = String(r.id || `${r.routeName||""}|${r.bakery||""}|${coords.length}`);
+        const prev = seen.get(key);
+        const rScore = Math.max(Number(r.updatedAt) || 0, Number(r.gpsUpdatedAt) || 0);
+        const pScore = prev ? Math.max(Number(prev.updatedAt) || 0, Number(prev.gpsUpdatedAt) || 0) : -1;
+        if (!prev || rScore >= pScore) seen.set(key, r);
+      }
+      return [...seen.values()];
+    }
+
+    function initFirestoreSync() {
+      if (!FIREBASE_CONFIG.apiKey || !window.firebase) { document.getElementById("syncPill").textContent = "Sync: Local Only"; return; }
+      try {
+        if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+        fsDb = firebase.firestore(); fsEnabled = true;
+        document.getElementById("syncPill").textContent = "Sync: Firestore Live";
+        fsDb.collection("choonpaan_routes").onSnapshot((snap) => {
+          totalDocsCount = snap.size;
+          applyIncomingRoutes(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+          updateSyncBadge();
+        }, () => { document.getElementById("syncPill").textContent = "Sync: Rules/Offline Fallback"; });
+      } catch { document.getElementById("syncPill").textContent = "Sync: Local Only"; }
+    }
+
+    async function forcePullCloudNow() {
+      document.getElementById("menuDrawer").classList.add("hidden");
+      if (!fsEnabled || !fsDb) { alert("Firestore සම්බන්ධ වී නැත."); return; }
+      try {
+        const snap = await fsDb.collection("choonpaan_routes").get();
+        totalDocsCount = snap.size;
+        applyIncomingRoutes(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        updateSyncBadge();
+        alert(`Sync සාර්ථකයි: ${state.routes.length} routes (Docs: ${totalDocsCount})`);
+      } catch (err) {
+        document.getElementById("syncPill").textContent = "Sync: Rules/Offline Fallback";
+        alert("Firestore read error: " + (err?.code || err?.message || err));
+      }
+    }
+
+    async function writeRouteToCloud(routeItem, force = false) {
+      const now = Date.now();
+      const compact = sanitizeRouteForCloud(routeItem, now);
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(dedupeRoutes(state.routes).map(r => sanitizeRouteForCloud(r, r.updatedAt || now)))); } catch {}
+      if (!fsEnabled || !fsDb) return;
+      if (!force && now - lastCloudWriteMs < 3500) return;
+      lastCloudWriteMs = now;
+      try { await fsDb.collection("choonpaan_routes").doc(compact.id).set(compact, { merge: true }); updateSyncBadge(); }
+      catch (err) { document.getElementById("syncPill").textContent = "Sync: Rules/Offline Fallback"; alert("Firestore write error: " + (err?.code || err?.message || err)); }
+    }
+
+    async function publishLiveGpsToCloud(routeItem, coordsPt, headingDeg, accuracyM) {
+      if (!routeItem || !fsEnabled || !fsDb) return;
+      const now = Date.now();
+      if (now - lastGpsCloudWriteMs < GPS_CLOUD_MIN_INTERVAL_MS) return;
+      lastGpsCloudWriteMs = now;
+      routeItem.liveLat = coordsPt[0]; routeItem.liveLng = coordsPt[1]; routeItem.gpsHeading = headingDeg || 0; routeItem.gpsAccuracy = accuracyM || 0; routeItem.gpsUpdatedAt = now; routeItem.updatedAt = now;
+      try { await fsDb.collection("choonpaan_routes").doc(routeItem.id).set({ liveLat: routeItem.liveLat, liveLng: routeItem.liveLng, gpsHeading: routeItem.gpsHeading, gpsAccuracy: routeItem.gpsAccuracy, gpsUpdatedAt: routeItem.gpsUpdatedAt, updatedAt: now, writerId: CLIENT_ID }, { merge: true }); } catch {}
+    }
+
+    function applyIncomingRoutes(arr) {
+      const clean = dedupeRoutes(arr);
+      const byId = new Map(state.routes.map(r => [r.id, r]));
+      state.routes = clean.map(incoming => { const r = { ...incoming, prevDistToDot: byId.get(incoming.id)?.prevDistToDot ?? null }; buildMetrics(r); return r; });
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.routes)); } catch {}
+      syncVendorMarkerToActiveRoute(); refreshCustomer(true);
+    }
+
+    function loadPersistedRoutes() { try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) applyIncomingRoutes(JSON.parse(raw)); } catch {} }
+
+    function renderVendorSegments() {
+      unmappedLayerGroup.clearLayers();
+      for (const seg of manualSegments) {
+        if (!seg.coords || seg.coords.length < 2) continue;
+        L.polyline(seg.coords, {
+          color: seg.unmapped ? "#f59e0b" : "#dc2626",
+          weight: 5,
+          opacity: 0.92,
+          dashArray: seg.unmapped ? "8,8" : null
+        }).addTo(unmappedLayerGroup);
+      }
+    }
+
+    function appendManualPoint(pt, isUnmapped) {
+      const lastPt = manualTrail[manualTrail.length - 1];
+      if (!lastPt || distM(lastPt, pt) > 2) manualTrail.push(pt);
+      const lastSeg = manualSegments[manualSegments.length - 1];
+      if (lastSeg && lastSeg.unmapped === !!isUnmapped) {
+        lastSeg.coords.push(pt);
+      } else {
+        const startAnchor = lastPt || pt;
+        manualSegments.push({ coords: [startAnchor, pt], unmapped: !!isUnmapped });
+      }
+      routeLine.setLatLngs(manualTrail);
+      renderVendorSegments();
+    }
+
+    function syncVendorMarkerToActiveRoute() {
+      const r = state.routes.find(x => x.id === (activeRouteId || state.selectedId)) || state.routes[state.routes.length - 1];
+      if (!r || !vehicleMarker) return;
+      const eff = getEffectiveRoutePosition(r, Date.now());
+      vehicleColorMode = r.statusMode === "approaching" ? "live" : (r.statusMode === "scheduled" ? "scheduled" : "finished");
+      vehicleMarker.setLatLng(eff.pos);
+      vehicleMarker.setIcon(makeVehicleIcon(eff.source === "gps" ? (r.gpsHeading || currentHeadingDeg) : currentHeadingDeg));
+      routeLine.setLatLngs(r.coords);
+      routeLine.setStyle({ color: r.statusMode === "approaching" ? "#dc2626" : (r.statusMode === "scheduled" ? "#2563eb" : "#64748b") });
+    }
+
+    function ensureAudioCtx() { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; if (!audioCtx) audioCtx = new AC(); if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {}); return audioCtx; }
+    function playTone(ctx, freq, off, dur, type = "triangle", peak = 0.22) { const now = ctx.currentTime + off, osc = ctx.createOscillator(), g = ctx.createGain(); osc.type = type; osc.frequency.setValueAtTime(freq, now); g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(peak, now+0.03); g.gain.exponentialRampToValueAtTime(0.0001, now+dur); osc.connect(g); g.connect(ctx.destination); osc.start(now); osc.stop(now+dur+0.02); }
+    function playSoundOnce(tone) { const ctx = ensureAudioCtx(); if (!ctx) return 1100; const seq = tone === "loud" ? [1050,1380,1050,1380] : [659.25,587.33,523.25,440]; seq.forEach((f,i)=>playTone(ctx,f,i*0.2,0.16,tone==="loud"?"square":"triangle",0.2)); return 1100; }
+    function getActiveAlarmForRoute(id) { return Object.values(state.alarms).find(a => a.routeId === id && !a.fired) || null; }
+    function startRingingAlarm(r, al, distMeters) { if (alarmTimer) clearTimeout(alarmTimer); ringingAlarmKey = `${r.id}::${al.slotTime}`; document.getElementById("ringTitle").textContent = `${r.bakery} — ${r.name} ළඟට එනවා!`; document.getElementById("ringDesc").textContent = `වේලාව: ${al.slotTime} · දුර: ${Math.round(distMeters)}m`; document.getElementById("ringModal").classList.remove("hidden"); const loopR = () => { if (!ringingAlarmKey) return; alarmTimer = setTimeout(loopR, playSoundOnce(al.tone)); }; loopR(); }
+    function stopRingingAlarm() { if (alarmTimer) clearTimeout(alarmTimer); if (ringingAlarmKey && state.alarms[ringingAlarmKey]) delete state.alarms[ringingAlarmKey]; ringingAlarmKey = null; document.getElementById("ringModal").classList.add("hidden"); refreshCustomer(true); }
+
+    function clearPlanePaths() { planePathMarkers.forEach(m => map.removeLayer(m)); planePathMarkers = []; }
+    function renderPlanePathToDot(originPt, dotPt, distMeters, color) {
+      const rot = bearingDeg(originPt, dotPt)-90, steps = 9, gap = new Set([4,5]);
+      for (let i=1;i<steps;i++){ if (gap.has(i)) continue; const t=i/steps, pt=[originPt[0]+(dotPt[0]-originPt[0])*t, originPt[1]+(dotPt[1]-originPt[1])*t]; planePathMarkers.push(L.marker(pt,{interactive:false,icon:L.divIcon({className:"",html:`<div class="plane-seg-icon" style="color:${color};transform:rotate(${rot}deg)">✈</div>`,iconSize:[18,18],iconAnchor:[9,9]})}).addTo(map)); }
+      const mid=[(originPt[0]+dotPt[0])/2,(originPt[1]+dotPt[1])/2]; planePathMarkers.push(L.marker(mid,{interactive:false,icon:L.divIcon({className:"",html:`<div class="plane-gap-label" style="color:${color}">${fmtDist(distMeters)}</div>`,iconSize:[72,20],iconAnchor:[36,10]})}).addTo(map));
+    }
+
+    function addBaseTileLayerWithFallback(targetMap) {
+      const esriLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19 });
+      const cartoLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", { subdomains: "abcd", maxZoom: 19 });
+      let esriErrors = 0, switchedToCarto = false;
+      esriLayer.on("tileerror", () => { esriErrors += 1; if (!switchedToCarto && esriErrors >= 4) { switchedToCarto = true; targetMap.removeLayer(esriLayer); cartoLayer.addTo(targetMap); } });
+      esriLayer.addTo(targetMap);
+    }
+
+    function applySimulatorVisibility() {
+      document.querySelectorAll(".sim-only").forEach(el => el.classList.toggle("hidden", !SIMULATOR_ENABLED));
+      if (!SIMULATOR_ENABLED && currentMode === "manual") currentMode = "auto";
+    }
+
+    function initMap() {
+      map = L.map("map", { zoomControl: false, attributionControl: false }).setView(state.me, 15);
+      addBaseTileLayerWithFallback(map);
+      customerLayerGroup = L.layerGroup().addTo(map);
+      turnArrowsLayer = L.layerGroup().addTo(map);
+      unmappedLayerGroup = L.layerGroup().addTo(map);
+      routeLine = L.polyline([], { color: "#d97706", weight: 5, opacity: 0.9 }).addTo(map);
+      autoGpsLine = L.polyline([], { color: "#2563eb", weight: 5, opacity: 0.9 }).addTo(map);
+      meMarker = L.marker(state.me, { interactive: false, icon: L.divIcon({ className: "", html: `<div class="me-wrap"><div class="me-ring"></div><div class="me-ring"></div><div class="me-core"></div></div>`, iconSize:[22,22], iconAnchor:[11,11] }) }).addTo(map);
+      pinMarker = L.marker(state.pin, { interactive: false, zIndexOffset: 600, icon: L.divIcon({ className: "", html: `<div class="pin-wrap"><div class="pin-core"></div></div>`, iconSize:[28,28], iconAnchor:[14,14] }) });
+      rangeCircle = L.circle(getOriginPt(), { radius: RANGE_STEPS[state.rangeIdx], color: "#0f172a", weight: 1.4, dashArray: "6,8", fillColor: "#2563eb", fillOpacity: 0.04 }).addTo(map);
+      map.on("click", (e) => {
+        document.getElementById("menuDrawer").classList.add("hidden");
+        if (state.role === "vendor" && currentMode === "manual" && unmappedMode) {
+          pendingUnmappedTarget = [e.latlng.lat, e.latlng.lng];
+          appendManualPoint(pendingUnmappedTarget, true);
+          vehicleMarker.setLatLng(pendingUnmappedTarget);
+          document.getElementById("manualStatus").textContent = `Unmapped point added (${pendingUnmappedTarget[0].toFixed(5)}, ${pendingUnmappedTarget[1].toFixed(5)})`;
+          return;
+        }
+        if (state.role !== "vendor") { state.pin = [e.latlng.lat, e.latlng.lng]; state.hasPin = true; pinMarker.setLatLng(state.pin).addTo(map); rangeCircle.setLatLng(state.pin); refreshCustomer(true); }
+      });
+      map.on("zoomend", () => refreshCustomer(false));
+
+      applySimulatorVisibility();
+      loadPersistedRoutes(); initFirestoreSync();
+      createVehicleMarker(startPos); setStartFlagMarker(startPos); addTimetableRow("Mon,Wed,Fri", "07:30", "10:30");
+      syncVendorMarkerToActiveRoute(); applyRoleVisibility(); requestAnimationFrame(loop);
+    }
+
+    function toggleMenuDrawer() { document.getElementById("menuDrawer").classList.toggle("hidden"); }
+    function setRole(role) { state.role = role; document.getElementById("menuDrawer").classList.add("hidden"); applyRoleVisibility(); if (role === "customer") { forcePullCloudNow(); refreshCustomer(true); } }
+    function applyRoleVisibility() {
+      const isVendor = state.role === "vendor";
+      document.getElementById("tabCustomer").classList.toggle("active-tab", !isVendor);
+      document.getElementById("tabVendor").classList.toggle("active-tab", isVendor);
+      document.getElementById("customerHudGroup").style.display = isVendor ? "none" : "flex";
+      document.getElementById("vendorHudGroup").style.display = isVendor ? "flex" : "none";
+      document.getElementById("vendorModeSwitch").classList.toggle("hidden", !isVendor);
+      document.getElementById("bottomDock").classList.toggle("hidden", isVendor);
+      document.getElementById("gmapsFab").classList.toggle("hidden", isVendor);
+      document.getElementById("manualPanel").classList.toggle("hidden", !isVendor || !SIMULATOR_ENABLED || currentMode !== "manual");
+      document.getElementById("autoPanel").classList.toggle("hidden", !isVendor || currentMode !== "auto");
+      syncEndPointFab();
+      if (isVendor) {
+        customerLayerGroup.clearLayers(); clearPlanePaths(); map.removeLayer(rangeCircle); map.removeLayer(pinMarker);
+        vehicleMarker.addTo(map); if (startMarker) startMarker.addTo(map); if (endMarker) endMarker.addTo(map);
+        routeLine.addTo(map); autoGpsLine.addTo(map); turnArrowsLayer.addTo(map); unmappedLayerGroup.addTo(map); syncVendorMarkerToActiveRoute();
+      } else {
+        map.removeLayer(vehicleMarker); if (startMarker) map.removeLayer(startMarker); if (endMarker) map.removeLayer(endMarker);
+        map.removeLayer(routeLine); map.removeLayer(autoGpsLine); turnArrowsLayer.clearLayers(); unmappedLayerGroup.clearLayers();
+        if (state.hasPin) pinMarker.addTo(map); rangeCircle.addTo(map); refreshCustomer(true);
+      }
+    }
+
+    function refreshCustomer(rebuildCards = false) {
+      if (state.role !== "customer") return;
+      customerLayerGroup.clearLayers();
+      const nowMs = Date.now(), originPt = getOriginPt(), rangeM = RANGE_STEPS[state.rangeIdx];
+      rangeCircle.setLatLng(originPt); rangeCircle.setRadius(rangeM);
+      const clusters = [], cardItems = [], planeParts = [];
+      for (const r of state.routes) {
+        const eff = getEffectiveRoutePosition(r, nowMs);
+        const prevSmooth = smoothPositions.get(r.id)?.pos || eff.pos;
+        const vanPos = [prevSmooth[0] + (eff.pos[0] - prevSmooth[0]) * 0.45, prevSmooth[1] + (eff.pos[1] - prevSmooth[1]) * 0.45];
+        smoothPositions.set(r.id, { pos: vanPos, source: eff.source, ageSec: eff.ageSec });
+
+        const nearest = nearestPointOnRoute(r, originPt);
+        const isFin = r.statusMode === "finished", isSch = r.statusMode === "scheduled", isApp = r.statusMode === "approaching";
+        const color = isFin ? "#64748b" : (isSch ? "#2563eb" : "#dc2626");
+        const segs = normalizeSegments(r.segments ?? r.segmentsJson, r.coords);
+        segs.forEach(s => L.polyline(s.coords, { color: s.unmapped ? "#f59e0b" : color, weight: r.id === state.selectedId ? 6 : 4.5, opacity: 0.9, dashArray: s.unmapped ? "8,8" : null }).addTo(customerLayerGroup));
+        L.polyline([vanPos, nearest.pt], { color, weight: 2.5, dashArray: "9,9", opacity: 0.85, className: isApp ? "flow-dash" : "" }).addTo(customerLayerGroup);
+        const srcBadge = eff.source === "gps" ? `<span class="van-src-tag gps">GPS ${eff.ageSec}s</span>` : `<span class="van-src-tag">SIM ${eff.ageSec}s</span>`;
+        const vanM = L.marker(vanPos, { icon: L.divIcon({ className: "van-marker-host", html: `<div class="van-wrap"><div class="van-badge ${isFin?"finished":(isSch?"scheduled":"")}">🍞</div><span class="van-name-tag ${isFin?"finished":(isSch?"scheduled":"")}">${r.routeName || r.name}</span>${srcBadge}</div>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(customerLayerGroup);
+        vanM.on("click", () => { state.selectedId = r.id; refreshCustomer(true); });
+        if (r.note) L.marker(vanPos, { interactive: false, icon: L.divIcon({ className: "note-host", html: `<div class="customer-note-badge">📝 ${r.note}</div>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(customerLayerGroup);
+        const ptPx = map.latLngToContainerPoint(nearest.pt);
+        let found = clusters.find(c => Math.hypot(ptPx.x - c.px, ptPx.y - c.py) <= 34);
+        if (found) found.items.push({ r, nearest }); else clusters.push({ latlng: nearest.pt, px: ptPx.x, py: ptPx.y, items: [{ r, nearest }] });
+        const distToDot = Math.round(distM(vanPos, nearest.pt));
+        const activeAl = getActiveAlarmForRoute(r.id);
+        if (activeAl && isApp && distToDot <= activeAl.meters) { activeAl.fired = true; startRingingAlarm(r, activeAl, distToDot); }
+        const inRange = nearest.dist <= rangeM;
+        if (inRange) planeParts.push({ r, nearest, color });
+        if (inRange || isApp || isSch || isFin) {
+          let sign = ""; if (isApp && r.prevDistToDot !== null && distToDot > r.prevDistToDot + 3) sign = "+";
+          r.prevDistToDot = distToDot;
+          cardItems.push({ r, isFin, isSch, isApp, eff, clockText: isFin ? `හෙට ${r.selectedTime}` : (isSch ? `අද ${r.selectedTime}` : fmtClock(distToDot/((r.speedKmh||35)*1000/3600), sign)), subText: isFin ? fmtDist(nearest.dist) : `${sign}${distToDot}m · ${eff.source.toUpperCase()} ${eff.ageSec}s` });
+        }
+      }
+      clusterRegistry = clusters;
+      clusters.forEach((c, idx) => {
+        const hasActive = c.items.some(x => !!getActiveAlarmForRoute(x.r.id));
+        const mode = c.items[0].r.statusMode;
+        const cls = mode === "approaching" ? "live-red" : (mode === "scheduled" ? "scheduled-blue" : "finished-grey");
+        L.marker(c.latlng, { zIndexOffset: hasActive ? 1100 : 500, icon: L.divIcon({ className: "cluster-marker-host", html: `<div class="bell-cluster-wrap" onclick="event.stopPropagation();openClusterModal(${idx})"><div class="bell-btn ${cls} ${hasActive?"alarm-active":""}">🔔${c.items.length>1?`<span class="bell-multi-dot"></span>`:""}</div>${hasActive?`<span class="bell-active-tag">ACTIVE</span>`:""}</div>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(customerLayerGroup);
+      });
+      const planeSig = `${originPt[0].toFixed(5)},${originPt[1].toFixed(5)}|${rangeM}|` + planeParts.map(p => `${p.r.id}:${p.nearest.pt[0].toFixed(5)},${p.nearest.pt[1].toFixed(5)}:${p.color}`).join("|");
+      if (rebuildCards || planeSig !== lastPlaneSig) { lastPlaneSig = planeSig; clearPlanePaths(); planeParts.forEach(p => renderPlanePathToDot(originPt, p.nearest.pt, p.nearest.dist, p.color)); }
+      if (rebuildCards) {
+        const fill = (w, c, list) => { document.getElementById(w).classList.toggle("empty", !list.length); document.getElementById(c).innerHTML = list.map(({ r, isFin, isSch, clockText, subText }) => `<div class="node-card ${isFin?"muted":(isSch?"scheduled-card":"")}" data-route-id="${r.id}" onclick="state.selectedId='${r.id}';refreshCustomer(true)"><div class="nc-top"><span class="nc-name ${isFin?"grey":(isSch?"blue":"red")}">${r.routeName||r.name}</span><span class="nc-clock">${clockText}</span></div><div class="nc-sub">${subText}${r.note?` · 📝 ${r.note}`:""}</div><div class="nc-actions" onclick="event.stopPropagation()"><button class="nc-btn alt" onclick="openSlotAlarmModal('${r.id}','${r.slots[0]||"08:00 AM"}')">🔔</button></div></div>`).join(""); };
+        fill("colWrapApproaching", "colApproaching", cardItems.filter(x => x.isApp)); fill("colWrapScheduled", "colScheduled", cardItems.filter(x => x.isSch)); fill("colWrapFinished", "colFinished", cardItems.filter(x => x.isFin));
+      } else {
+        cardItems.forEach(({ r, isFin, isSch, clockText, subText }) => {
+          if (isFin || isSch) return;
+          const el = document.querySelector(`.node-card[data-route-id="${r.id}"]`); if (!el) return;
+          el.querySelector(".nc-clock").textContent = clockText; el.querySelector(".nc-sub").textContent = `${subText}${r.note ? ` · 📝 ${r.note}` : ""}`;
+        });
+      }
+    }
+
+    function openClusterModal(idx) { activeClusterIdx = idx; const c = clusterRegistry[idx]; if (!c) return; document.getElementById("clusterBody").innerHTML = c.items.map(({ r, nearest }) => `<div class="van-detail-card"><strong>🍞 ${r.bakery}</strong><div>රියදුරු: ${r.name} · 📞 ${r.phone}</div><div>ආසන්නම දුර: <b>${fmtDist(nearest.dist)}</b></div>${(r.slots||[]).map(s=>`<div class="slot-alarm-row"><b>${s}</b><button class="set-alarm-btn" onclick="openSlotAlarmModal('${r.id}','${s}')">🔔 සෙට් එලාම්</button></div>`).join("")}</div>`).join(""); document.getElementById("clusterModal").classList.remove("hidden"); }
+    function openSlotAlarmModal(routeId, slotTime) { const r = state.routes.find(x => x.id === routeId); if (!r) return; ensureAudioCtx(); activeAlarmKey = `${routeId}::${slotTime}`; const ex = state.alarms[activeAlarmKey]; activeAlarmMeters = ex ? ex.meters : 250; document.getElementById("alTitle").textContent = `${r.bakery} (${slotTime})`; document.getElementById("alMetaSummary").innerHTML = `<div>රියදුරු: <b>${r.name}</b></div>`; document.getElementById("alMetersVal").textContent = fmtDist(activeAlarmMeters); document.getElementById("removeAlarmBtn").classList.toggle("hidden", !ex); document.getElementById("alarmModal").classList.remove("hidden"); }
+    function stepAlarmMeters(d) { activeAlarmMeters = Math.max(50, Math.min(5000, activeAlarmMeters + d)); document.getElementById("alMetersVal").textContent = fmtDist(activeAlarmMeters); }
+    function saveSlotAlarm() { if (!activeAlarmKey) return; const [routeId, slotTime] = activeAlarmKey.split("::"); state.alarms[activeAlarmKey] = { routeId, slotTime, meters: activeAlarmMeters, tone: document.getElementById("alTone").value, fired: false }; document.getElementById("alarmModal").classList.add("hidden"); refreshCustomer(true); }
+    function removeSlotAlarm() { if (activeAlarmKey && state.alarms[activeAlarmKey]) delete state.alarms[activeAlarmKey]; document.getElementById("alarmModal").classList.add("hidden"); refreshCustomer(true); }
+
+    function makeVehicleIcon(deg) { const cls = vehicleColorMode === "draft" ? "" : vehicleColorMode; return L.divIcon({ className: "veh-host", html: `<div class="veh-wrap" style="transform:translate(-50%,-50%) rotate(${deg}deg)"><div class="veh-arrow"></div><div class="veh-body ${cls}" style="transform:rotate(${-deg}deg)">🚐</div></div>`, iconSize:[0,0], iconAnchor:[0,0] }); }
+    function createVehicleMarker(latlng) { if (vehicleMarker) map.removeLayer(vehicleMarker); vehicleMarker = L.marker(latlng, { draggable: SIMULATOR_ENABLED, zIndexOffset: 900, icon: makeVehicleIcon(currentHeadingDeg) }); if (state.role === "vendor") vehicleMarker.addTo(map); vehicleMarker.on("dragend", async (e) => { if (!SIMULATOR_ENABLED) return; const ll = e.target.getLatLng(); startPos = [ll.lat, ll.lng]; setStartFlagMarker(startPos); await loadRoadGraphAround(startPos); const snap = findNearestNode(startPos, 110); if (snap) { curNodeId = snap.id; nextNodeId = null; prevNodeId = null; segProgress = 0; hasStartedDriving = false; manualTrail = [[snap.lat, snap.lon]]; manualSegments = []; vehicleMarker.setLatLng([snap.lat, snap.lon]); routeLine.setLatLngs(manualTrail); renderVendorSegments(); syncEndPointFab(); } }); }
+    function setStartFlagMarker(pt) { if (startMarker) map.removeLayer(startMarker); startMarker = L.marker(pt, { interactive: false, zIndexOffset: 880, icon: L.divIcon({ className: "flag-host", html: `<div class="flag-pin start">🚩 Start Point</div>`, iconSize:[0,0], iconAnchor:[0,0] }) }); if (state.role === "vendor") startMarker.addTo(map); }
+    function setEndFlagMarker(pt) { if (endMarker) map.removeLayer(endMarker); endMarker = L.marker(offsetLatLngByPx(pt,45,36), { interactive: false, zIndexOffset: 930, icon: L.divIcon({ className: "flag-host", html: `<div class="flag-pin end">🏁 End Point</div>`, iconSize:[0,0], iconAnchor:[0,0] }) }); if (state.role === "vendor") endMarker.addTo(map); }
+    function syncEndPointFab() { document.getElementById("btnEndPoint").classList.toggle("hidden", !(state.role === "vendor" && ((SIMULATOR_ENABLED && currentMode === "manual" && hasStartedDriving) || (currentMode === "auto" && autoRecording)))); }
+    function markEndPointAndSave() { const ll = vehicleMarker.getLatLng(); endPos = [ll.lat, ll.lng]; setEndFlagMarker(endPos); isMoving = false; document.getElementById("saveRouteModal").classList.remove("hidden"); }
+    function addTimetableRow(days="Daily", start="07:30", end="10:30") { const div = document.createElement("div"); div.className = "slot-row"; div.innerHTML = `<input class="tt-days" value="${days}" /><input type="time" class="tt-start" value="${start}" /><input type="time" class="tt-end" value="${end}" /><button type="button" class="red" onclick="this.parentElement.remove()">✕</button>`; document.getElementById("timetableRows").appendChild(div); }
+
+    async function saveVendorRoute() {
+      if (isSavingRoute) return;
+      const coords = normalizeCoords(currentMode === "auto" ? autoTrail : manualTrail);
+      if (coords.length < 2) { alert("පාරේ ටික දුරක් ගොස් End Point ඔබන්න."); return; }
+      isSavingRoute = true;
+      const btn = document.getElementById("btnSaveRouteConfirm"); btn.disabled = true; btn.textContent = "Saving...";
+      try {
+        const rows = [...document.querySelectorAll("#timetableRows .slot-row")];
+        const timetable = rows.length ? rows.map(r => ({ days: r.querySelector(".tt-days").value.trim() || "Daily", start: r.querySelector(".tt-start").value || "07:30", end: r.querySelector(".tt-end").value || "10:30" })) : [{ days: "Daily", start: "07:30", end: "10:30" }];
+        const slots = timetable.map(t => minToAmPm(parseHHMM(t.start)));
+        const segments = currentMode === "auto" ? [{ coords: [...coords], unmapped: false }] : normalizeSegments(manualSegments, coords);
+        const r = {
+          id: "r_" + Date.now() + "_" + CLIENT_ID.slice(-4),
+          routeName: (document.getElementById("inpRouteName").value||"").trim() || `පාර #${state.routes.length+1}`,
+          bakery: (document.getElementById("inpBakery").value||"").trim() || "බේකරි",
+          name: (document.getElementById("inpDriver").value||"").trim() || "රියදුරු",
+          phone: (document.getElementById("inpPhone").value||"").trim() || "0770000000",
+          slots, timetable, statusMode: "scheduled", selectedTime: slots[0]||"08:00 AM",
+          speedKmh: 35, coords: [...coords], segments, traveled: 0, dir: 1, note: ""
+        };
+        buildMetrics(r);
+        state.routes = dedupeRoutes([...state.routes, r]);
+        activeRouteId = r.id; state.selectedId = r.id;
+        await writeRouteToCloud(r, true);
+        closeModals(); openBlackLaunchPage();
+      } finally { isSavingRoute = false; btn.disabled = false; btn.textContent = "💾 සේවය කරන්න"; }
+    }
+
+    function closeFullPages() { ["blackLaunchPage","routesPage","routeStartPage"].forEach(id=>document.getElementById(id).classList.add("hidden")); }
+    function openBlackLaunchPage() { closeFullPages(); document.getElementById("blackLaunchPage").classList.remove("hidden"); }
+    function openRoutesPage() { closeFullPages(); document.getElementById("routesPageList").innerHTML = state.routes.map((r,i)=>`<div class="page-card ${r.id===activeRouteId?"active":""}" onclick="openRouteStartPage('${r.id}')"><strong>${i+1}. ${r.routeName||r.bakery}</strong><span style="font-size:12px;color:#cbd5e1">${r.bakery} · ${r.name}</span></div>`).join("") || `<div class="page-card">පාරවල් නැත.</div>`; document.getElementById("routesPage").classList.remove("hidden"); }
+    function openRouteStartPage(id) { activeRouteId = id; const r = state.routes.find(x=>x.id===id); if (!r) return; closeFullPages(); document.getElementById("startPageTitle").textContent = r.routeName||r.bakery; document.getElementById("pageNoteInput").value = r.note||""; const slots = r.timetable?.length ? r.timetable.map(t=>`${t.days} · ${t.start} – ${t.end}`) : r.slots; document.getElementById("startPageTimings").innerHTML = slots.map((label,idx)=>`<button class="timing-choice-btn" onclick="selectTimingSlot(${idx})">🕒 ${label}</button>`).join(""); document.getElementById("routeStartPage").classList.remove("hidden"); }
+    function selectTimingSlot(idx) { const r = state.routes.find(x=>x.id===activeRouteId); if (!r) return; r.selectedTime = r.slots[idx]||r.selectedTime; document.getElementById("dayChoiceModal").classList.remove("hidden"); }
+    async function confirmTimingDay(mode) { document.getElementById("dayChoiceModal").classList.add("hidden"); const r = state.routes.find(x=>x.id===activeRouteId); if (!r) return; r.statusMode = mode; syncVendorMarkerToActiveRoute(); await writeRouteToCloud(r, true); closeFullPages(); refreshCustomer(true); }
+    async function departNowRed() { const r = state.routes.find(x=>x.id===activeRouteId); if (!r) return; r.statusMode = "approaching"; r.traveled = 0; r.dir = 1; r.prevDistToDot = null; r.updatedAt = Date.now(); syncVendorMarkerToActiveRoute(); await writeRouteToCloud(r, true); closeFullPages(); refreshCustomer(true); }
+    async function savePageNote() { const r = state.routes.find(x=>x.id===activeRouteId); if (!r) return; r.note = document.getElementById("pageNoteInput").value.trim(); await writeRouteToCloud(r, true); refreshCustomer(true); alert("Note සේවය විය!"); }
+
+    async function fetchOverpassWithFallback(query) {
+      for (const url of OVERPASS_ENDPOINTS) {
+        try {
+          const res = await fetch(url, { method: "POST", body: "data=" + encodeURIComponent(query) });
+          if (res.ok) return await res.json();
+        } catch {}
+      }
+      throw new Error("All Overpass mirrors failed");
+    }
+
+    async function loadRoadGraphAround(center) {
+      if (!SIMULATOR_ENABLED) return;
+      const [lat, lon] = center, d = 0.022;
+      const q = `[out:json][timeout:15];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street)$"](${lat-d},${lon-d},${lat+d},${lon+d});way["highway"~"^(track|service)$"]["access"!~"private"](${lat-d},${lon-d},${lat+d},${lon+d}););(._;>;);out body;`;
+      document.getElementById("manualStatus").textContent = "පාරේ graph එක load වෙනවා...";
+      try {
+        const data = await fetchOverpassWithFallback(q);
+        const raw = new Map();
+        for (const el of data.elements || []) if (el.type === "node") raw.set(el.id, { id: el.id, lat: el.lat, lon: el.lon, neighbors: new Set() });
+        for (const el of data.elements || []) if (el.type === "way" && Array.isArray(el.nodes) && el.nodes.length >= 2) for (let i=0;i<el.nodes.length-1;i++){ const a=el.nodes[i],b=el.nodes[i+1]; if (raw.has(a)&&raw.has(b)&&a!==b){ raw.get(a).neighbors.add(b); raw.get(b).neighbors.add(a); } }
+        roadNodes.clear();
+        for (const [id, n] of raw.entries()) if (n.neighbors.size > 0) roadNodes.set(id, n);
+        graphLoaded = roadNodes.size > 0;
+        const snap = findNearestNode(startPos, 110);
+        if (snap) {
+          curNodeId = snap.id; nextNodeId = null; prevNodeId = null;
+          manualTrail = [[snap.lat, snap.lon]]; manualSegments = [];
+          vehicleMarker.setLatLng([snap.lat, snap.lon]);
+          document.getElementById("manualStatus").textContent = `පාරට snap වුණා (${roadNodes.size} nodes) — ▶ Go ඔබන්න`;
+        } else {
+          document.getElementById("manualStatus").textContent = "ළඟම පාර හමුවුණේ නෑ — Unmapped Path ON කරන්න";
+        }
+      } catch { document.getElementById("manualStatus").textContent = "Graph servers busy — Unmapped Path හෝ නැවත උත්සාහ කරන්න"; }
+    }
+
+    function findNearestNode(pt, maxMeters = 110) {
+      let best = null, bestD = Infinity;
+      for (const n of roadNodes.values()) { const d = distM(pt, [n.lat, n.lon]); if (d < bestD) { bestD = d; best = n; } }
+      return bestD <= maxMeters ? best : null;
+    }
+
+    function getLookaheadBearing(fromId, nextId) {
+      const a = roadNodes.get(fromId), b = roadNodes.get(nextId);
+      if (!a || !b) return 0;
+      let curA = a, curB = b, total = distM([a.lat, a.lon], [b.lat, b.lon]), steps = 0;
+      while (total < 45 && steps < 4) {
+        const nxtId = [...curB.neighbors].find(id => id !== curA.id);
+        if (!nxtId) break;
+        const nxt = roadNodes.get(nxtId);
+        if (!nxt) break;
+        total += distM([curB.lat, curB.lon], [nxt.lat, nxt.lon]);
+        curA = curB; curB = nxt; steps += 1;
+      }
+      return bearingDeg([a.lat, a.lon], [curB.lat, curB.lon]);
+    }
+
+    function getForwardOptions(node) {
+      const origin = [node.lat, node.lon];
+      const prevNode = prevNodeId ? roadNodes.get(prevNodeId) : null;
+      const incomingBearing = prevNode ? bearingDeg([prevNode.lat, prevNode.lon], origin) : null;
+      return [...node.neighbors]
+        .filter(id => id !== prevNodeId)
+        .map(id => {
+          const t = roadNodes.get(id);
+          if (!t) return null;
+          const br = getLookaheadBearing(node.id, id);
+          const turnAngle = incomingBearing === null ? 0 : angleDiffDeg(incomingBearing, br);
+          const dist = distM(origin, [t.lat, t.lon]);
+          return { id, br, turnAngle, dist };
+        })
+        .filter(o => o && o.dist >= 6 && o.dist <= 220 && (incomingBearing === null || o.turnAngle <= 135))
+        .sort((a, b) => a.turnAngle - b.turnAngle);
+    }
+
+    function clearTurnArrows() { turnArrowsLayer.clearLayers(); awaitingTurnArrow = false; }
+    function chooseTurnArrow(id) { clearTurnArrows(); nextNodeId = id; segProgress = 0; isMoving = true; document.getElementById("btnGoPause").textContent = "❚❚ Pause"; document.getElementById("manualStatus").textContent = "ගමන් කරමින්..."; }
+    function showTurnArrows(node, opts) {
+      clearTurnArrows(); isMoving = false; awaitingTurnArrow = true;
+      document.getElementById("btnGoPause").textContent = "▶ Go";
+      document.getElementById("manualStatus").textContent = "හන්දියක් — යන දිශාවේ ඊතලය තෝරන්න";
+      const origin = [node.lat, node.lon];
+      opts.forEach(opt => {
+        const id = typeof opt === "object" ? opt.id : opt;
+        const t = roadNodes.get(id); if (!t) return;
+        const nb = typeof opt === "object" && Number.isFinite(opt.br) ? opt.br : getLookaheadBearing(node.id, id);
+        const btnPos = offsetLatLngByPx(origin, nb, 58);
+        const svgArrow = `<svg width="20" height="20" viewBox="0 0 24 24" style="transform:rotate(${nb}deg)"><path d="M12 3L20 19L12 15L4 19L12 3Z" fill="#facc15"/></svg>`;
+        L.marker(btnPos, { zIndexOffset: 1050, icon: L.divIcon({ className: "turn-arrow-host", html: `<button class="dir-arrow-btn" onclick="event.stopPropagation();chooseTurnArrow(${id})">${svgArrow}</button>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(turnArrowsLayer);
+      });
+    }
+
+    function toggleUnmappedMode() {
+      unmappedMode = !unmappedMode;
+      const btn = document.getElementById("btnUnmappedToggle");
+      btn.textContent = unmappedMode ? "🛣️ Unmapped Path: ON" : "🛣️ Unmapped Path: OFF";
+      btn.classList.toggle("unmapped-on", unmappedMode);
+      document.getElementById("btnAddUnmappedPt").disabled = !unmappedMode;
+      if (unmappedMode) { hasStartedDriving = true; syncEndPointFab(); document.getElementById("manualStatus").textContent = "Unmapped mode ON — සිතියම මත click කරන්න හෝ වාහනය ඇදගන්න"; }
+      else document.getElementById("manualStatus").textContent = "Strict Road mode ON";
+    }
+
+    function addUnmappedWaypoint() {
+      const ll = vehicleMarker.getLatLng();
+      const pt = [ll.lat, ll.lng];
+      hasStartedDriving = true; syncEndPointFab();
+      appendManualPoint(pt, true);
+      document.getElementById("manualStatus").textContent = "Unmapped waypoint added";
+    }
+
+    function selectMode(mode) { if (!SIMULATOR_ENABLED && mode === "manual") return; currentMode = mode; document.getElementById("modeManualBtn").classList.toggle("selected",mode==="manual"); document.getElementById("modeAutoBtn").classList.toggle("selected",mode==="auto"); document.getElementById("manualPanel").classList.toggle("hidden",!SIMULATOR_ENABLED || mode!=="manual"); document.getElementById("autoPanel").classList.toggle("hidden",mode!=="auto"); if (mode==="auto") { isMoving=false; clearTurnArrows(); } else stopAutoGps(); syncEndPointFab(); }
+
+    function toggleManualGo() {
+      if (!SIMULATOR_ENABLED) return;
+      if (!graphLoaded || !roadNodes.size) { loadRoadGraphAround(startPos); return; }
+      if (!curNodeId || !roadNodes.has(curNodeId)) {
+        const snap = findNearestNode(vehicleMarker.getLatLng(), 110);
+        if (!snap) { document.getElementById("manualStatus").textContent = "පාර ළඟ නෑ — Unmapped Path ON කරන්න"; return; }
+        curNodeId = snap.id;
+      }
+      if (isMoving) { isMoving = false; document.getElementById("btnGoPause").textContent = "▶ Go"; document.getElementById("manualStatus").textContent = "Paused"; return; }
+      hasStartedDriving = true; vehicleColorMode = "live"; vehicleMarker.setIcon(makeVehicleIcon(currentHeadingDeg)); syncEndPointFab(); vehicleMarker.dragging.disable(); document.getElementById("btnUturn").disabled = false;
+      if (!nextNodeId) {
+        const node = roadNodes.get(curNodeId), opts = getForwardOptions(node);
+        if (opts.length === 1) { nextNodeId = opts[0].id; segProgress = 0; }
+        else if (opts.length > 1) { showTurnArrows(node, opts); return; }
+        else { document.getElementById("manualStatus").textContent = "මං අවසානය — ↩ ආපසු ඔබන්න"; return; }
+      }
+      isMoving = true; document.getElementById("btnGoPause").textContent = "❚❚ Pause"; document.getElementById("manualStatus").textContent = "ගමන් කරමින්...";
+    }
+
+    function triggerUturn() { if (!curNodeId||!prevNodeId)return; clearTurnArrows(); const tmp=curNodeId; if(nextNodeId){curNodeId=nextNodeId;nextNodeId=tmp;segProgress=1-segProgress;}else{nextNodeId=prevNodeId;prevNodeId=tmp;segProgress=0;} isMoving=true;document.getElementById("btnGoPause").textContent="❚❚ Pause"; }
+    function changeSpeed(d) { speedKmh = Math.max(10,Math.min(80,speedKmh+d)); document.getElementById("speedVal").textContent = `${speedKmh} km/h`; }
+    function startAutoGps() {
+      if (autoRecording) return;
+      autoRecording = true; autoTrail = []; autoGpsLine.setLatLngs([]); syncEndPointFab();
+      document.getElementById("btnGpsStart").disabled=true; document.getElementById("btnGpsStop").disabled=false;
+      document.getElementById("autoStatus").textContent = "Auto GPS: Live GPS broadcast active";
+      if (navigator.geolocation) {
+        gpsWatchId = navigator.geolocation.watchPosition(pos => {
+          const pt = [pos.coords.latitude, pos.coords.longitude], heading = Number.isFinite(pos.coords.heading) ? pos.coords.heading : currentHeadingDeg, acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : 0;
+          state.me = pt; currentHeadingDeg = heading;
+          const last = autoTrail[autoTrail.length-1]; if (!last || distM(last, pt) >= 6) { autoTrail.push(pt); autoGpsLine.setLatLngs(autoTrail); }
+          vehicleMarker.setLatLng(pt); vehicleMarker.setIcon(makeVehicleIcon(heading)); map.panTo(pt);
+          const activeR = state.routes.find(x => x.id === (activeRouteId || state.selectedId)) || state.routes[state.routes.length - 1];
+          if (activeR) publishLiveGpsToCloud(activeR, pt, heading, acc);
+          document.getElementById("autoStatus").textContent = `Auto GPS: ±${Math.round(acc)}m · Live sync`;
+        }, err => { document.getElementById("autoStatus").textContent = `Auto GPS error: ${err.message}`; }, { enableHighAccuracy: true, maximumAge: 1000 });
+      }
+    }
+    function stopAutoGps() { autoRecording = false; syncEndPointFab(); if (gpsWatchId!==null&&navigator.geolocation){navigator.geolocation.clearWatch(gpsWatchId);gpsWatchId=null;} document.getElementById("btnGpsStart").disabled=false; document.getElementById("btnGpsStop").disabled=true; document.getElementById("autoStatus").textContent = "Auto GPS: Stopped"; }
+
+    function closeModals() { ["saveRouteModal","clusterModal","alarmModal","testCoordModal","profileModal"].forEach(id=>document.getElementById(id).classList.add("hidden")); }
+    function openTestCoordModal() { if (!SIMULATOR_ENABLED) return; document.getElementById("menuDrawer").classList.add("hidden"); document.getElementById("testCoordModal").classList.remove("hidden"); }
+    function jumpTestCoord() { const parts=(document.getElementById("testCoords").value||"").split(",").map(x=>Number(x.trim())); if (parts.length!==2||Number.isNaN(parts[0])||Number.isNaN(parts[1]))return; state.pin=[parts[0],parts[1]]; state.hasPin=true; pinMarker.setLatLng(state.pin).addTo(map); rangeCircle.setLatLng(state.pin); map.setView(state.pin,15,{animate:true}); closeModals(); refreshCustomer(true); }
+    function openProfileModal() { document.getElementById("menuDrawer").classList.add("hidden"); document.getElementById("profRole").textContent=state.role; document.getElementById("profRoutesCount").textContent=String(state.routes.length); document.getElementById("profileModal").classList.remove("hidden"); }
+    function stepRange(d) { state.rangeIdx=Math.max(0,Math.min(RANGE_STEPS.length-1,state.rangeIdx+d)); document.getElementById("rangeLabel").textContent=`${(RANGE_STEPS[state.rangeIdx]/1000).toFixed(1)} km`; refreshCustomer(true); }
+    function centerMe() { state.hasPin=false; map.removeLayer(pinMarker); map.setView(state.me,15,{animate:true}); refreshCustomer(true); }
+    function toggleRun() { state.running=!state.running; document.getElementById("runBtn").textContent=state.running?"▶ Live":"❚❚"; }
+
+    async function clearSavedRoutes() {
+      document.getElementById("menuDrawer").classList.add("hidden");
+      if (!confirm("Local සහ Firestore වල තියෙන සියලුම පාරවල් මකන්නද?")) return;
+      const oldIds = state.routes.map(r => r.id);
+      state.routes = []; smoothPositions.clear(); manualSegments = []; unmappedLayerGroup.clearLayers();
+      localStorage.removeItem(STORAGE_KEY);
+      if (fsEnabled && fsDb) {
+        try {
+          const snap = await fsDb.collection("choonpaan_routes").get();
+          const batch = fsDb.batch();
+          snap.docs.forEach(d => batch.delete(d.ref));
+          oldIds.forEach(id => batch.delete(fsDb.collection("choonpaan_routes").doc(id)));
+          await batch.commit(); totalDocsCount = 0; updateSyncBadge();
+        } catch (err) { alert("Firestore delete error: " + (err?.code || err?.message || err)); }
+      }
+      refreshCustomer(true);
+    }
+
+    function loop(now) {
+      const dt = Math.min(0.25,(now-lastFrame)/1000); lastFrame = now;
+      if (state.running) {
+        if (state.role === "vendor") {
+          for (const r of state.routes) {
+            if (r.statusMode !== "approaching") continue;
+            r.traveled = (r.traveled||0) + (((r.speedKmh||35)*1000)/3600)*dt*(r.dir||1);
+            if (r.traveled >= r.totalDist) { r.traveled = r.totalDist; r.dir = -1; }
+            else if (r.traveled <= 0) { r.traveled = 0; r.dir = 1; }
+          }
+          syncVendorMarkerToActiveRoute();
+          const activeR = state.routes.find(x => x.id === (activeRouteId || state.selectedId));
+          if (activeR && activeR.statusMode === "approaching") writeRouteToCloud(activeR, false);
+        }
+        if (state.role === "customer") refreshCustomer(false);
+      }
+      if (SIMULATOR_ENABLED && state.role === "vendor" && currentMode === "manual" && isMoving && !awaitingTurnArrow && curNodeId && nextNodeId) {
+        const a = roadNodes.get(curNodeId), b = roadNodes.get(nextNodeId);
+        if (a && b) {
+          const segLen = Math.max(1, distM([a.lat,a.lon],[b.lat,b.lon]));
+          segProgress += (((speedKmh*1000)/3600)*dt)/segLen;
+          currentHeadingDeg = bearingDeg([a.lat,a.lon],[b.lat,b.lon]);
+          const t = Math.min(1, segProgress), pos = [a.lat+(b.lat-a.lat)*t, a.lon+(b.lon-a.lon)*t];
+          vehicleMarker.setLatLng(pos); vehicleMarker.setIcon(makeVehicleIcon(currentHeadingDeg));
+          appendManualPoint(pos, unmappedMode);
+          if (segProgress >= 1) {
+            prevNodeId = curNodeId; curNodeId = nextNodeId; nextNodeId = null; segProgress = 0;
+            const node = roadNodes.get(curNodeId), opts = getForwardOptions(node);
+            if (opts.length === 1) nextNodeId = opts[0].id;
+            else if (opts.length > 1) showTurnArrows(node, opts);
+            else { isMoving = false; document.getElementById("btnGoPause").textContent = "▶ Go"; document.getElementById("manualStatus").textContent = "මං අවසානය — ↩ ආපසු ඔබන්න"; }
+          }
+        }
+      }
+      requestAnimationFrame(loop);
+    }
+
+    initMap();
+  </script>
+</body>
+</html>
