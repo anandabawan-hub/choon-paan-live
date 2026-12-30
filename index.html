@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — Hybrid GPS + Manual + Lookahead Arrows</title>
+  <title>ChoonPaan Radar — Hybrid RTDB Live + Firestore Routes</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -202,7 +202,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <p class="welcome-sub">Hybrid Manual + Auto GPS · ආරම්භ කරන භූමිකාව තෝරන්න</p>
+      <p class="welcome-sub">Hybrid RTDB Live + Firestore Routes · භූමිකාව තෝරන්න</p>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">
           <span style="font-size:24px">🛒</span>
@@ -354,10 +354,12 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script>
     const FIREBASE_CONFIG = {
       apiKey: "AIzaSyBhCC2DKMTw9FG_XBE5VMsYbLKp6omyEC0",
       authDomain: "choon-paan-admin.firebaseapp.com",
+      databaseURL: "https://choon-paan-admin-default-rtdb.asia-southeast1.firebasedatabase.app",
       projectId: "choon-paan-admin",
       storageBucket: "choon-paan-admin.firebasestorage.app",
       messagingSenderId: "177002296289",
@@ -374,10 +376,11 @@
     ];
 
     const SIMULATOR_ENABLED = true;
-    const LIVE_GPS_MAX_AGE_MS = 15000;
-    const GPS_CLOUD_MIN_INTERVAL_MS = 2000;
+    const LIVE_GPS_MAX_AGE_MS = 20000;
+    const RTDB_WRITE_MIN_INTERVAL_MS = 1500;
 
-    let fsDb = null, fsEnabled = false, isSavingRoute = false, lastCloudWriteMs = 0, lastGpsCloudWriteMs = 0, totalDocsCount = 0;
+    let fsDb = null, rtdb = null, fsEnabled = false, rtdbEnabled = false;
+    let isSavingRoute = false, lastCloudWriteMs = 0, lastRtdbWriteMs = 0, totalDocsCount = 0;
     const state = { role: "customer", me: [...START_POS], pin: [...START_POS], hasPin: false, rangeIdx: 4, running: true, selectedId: null, alarms: {}, routes: [] };
     let map, meMarker, pinMarker, rangeCircle, customerLayerGroup, turnArrowsLayer, unmappedLayerGroup;
     let vehicleMarker, startMarker, endMarker, routeLine, autoGpsLine;
@@ -425,7 +428,23 @@
     function getEffectiveRoutePosition(r, nowMs = Date.now()) {
       const gpsUpdatedAt = Number(r.gpsUpdatedAt || 0);
       const hasLiveGps = Number.isFinite(Number(r.liveLat)) && Number.isFinite(Number(r.liveLng)) && gpsUpdatedAt > 0 && (nowMs - gpsUpdatedAt) <= LIVE_GPS_MAX_AGE_MS;
-      if (hasLiveGps) return { pos: [Number(r.liveLat), Number(r.liveLng)], source: "gps", ageSec: Math.max(0, Math.round((nowMs - gpsUpdatedAt) / 1000)) };
+      if (hasLiveGps) {
+        const ageSec = Math.max(0, Math.round((nowMs - gpsUpdatedAt) / 1000));
+        let lat = Number(r.liveLat), lng = Number(r.liveLng);
+        // Smooth dead-reckoning between RTDB ticks when approaching
+        if (r.statusMode === "approaching" && (nowMs - gpsUpdatedAt) < 4000) {
+          const speedMps = (Number(r.speedKmh) || 35) * 1000 / 3600;
+          const extraDist = speedMps * ((nowMs - gpsUpdatedAt) / 1000);
+          if (r.coords && r.coords.length >= 2 && r.totalDist > 0) {
+            const baseTraveled = Number(r.traveled) || 0;
+            const projTraveled = Math.max(0, Math.min(r.totalDist, baseTraveled + (r.dir || 1) * extraDist));
+            const routePt = posAtDistance(r, projTraveled);
+            lat = lat + (routePt[0] - lat) * 0.45;
+            lng = lng + (routePt[1] - lng) * 0.45;
+          }
+        }
+        return { pos: [lat, lng], source: "gps", ageSec };
+      }
       const baseTraveled = Number(r.traveled) || 0;
       let projected = baseTraveled;
       if (r.totalDist > 0) {
@@ -461,7 +480,7 @@
         ? routeItem.timetable.map(t => ({ days: String(t?.days || "Daily"), start: String(t?.start || "07:30"), end: String(t?.end || "10:30") }))
         : [{ days: "Daily", start: "07:30", end: "10:30" }];
       const safeId = String(routeItem.id || ("r_" + now)).replace(/[^a-zA-Z0-9_-]/g, "_");
-      const out = {
+      return {
         id: safeId,
         routeName: String(routeItem.routeName || routeItem.name || "පාර"),
         bakery: String(routeItem.bakery || "බේකරි"),
@@ -478,16 +497,14 @@
         note: String(routeItem.note || ""),
         updatedAt: Number(now), writerId: String(CLIENT_ID)
       };
-      if (Number.isFinite(Number(routeItem.liveLat)) && Number.isFinite(Number(routeItem.liveLng))) {
-        out.liveLat = Number(routeItem.liveLat); out.liveLng = Number(routeItem.liveLng);
-        out.gpsHeading = Number.isFinite(Number(routeItem.gpsHeading)) ? Number(routeItem.gpsHeading) : 0;
-        out.gpsAccuracy = Number.isFinite(Number(routeItem.gpsAccuracy)) ? Number(routeItem.gpsAccuracy) : 0;
-        out.gpsUpdatedAt = Number(routeItem.gpsUpdatedAt || now);
-      }
-      return out;
     }
 
-    function updateSyncBadge() { const el = document.getElementById("syncPill"); if (fsEnabled) el.textContent = `Sync: Firestore Live (${state.routes.length}/${totalDocsCount})`; }
+    function updateSyncBadge() {
+      const el = document.getElementById("syncPill");
+      if (!fsEnabled && !rtdbEnabled) { el.textContent = "Sync: Local Only"; return; }
+      const pipe = rtdbEnabled ? "RTDB Live" : "FS Fallback";
+      el.textContent = `Sync: ${pipe} (${state.routes.length}/${totalDocsCount})`;
+    }
 
     function dedupeRoutes(list) {
       const seen = new Map();
@@ -506,12 +523,48 @@
       return [...seen.values()];
     }
 
+    function initRealtimeDatabaseSync() {
+      if (!rtdbEnabled || !rtdb) return;
+      rtdb.ref("live").on("value", (snap) => {
+        const liveMap = snap.val() || {};
+        const now = Date.now();
+        let changed = false;
+        Object.keys(liveMap).forEach((routeId) => {
+          const item = liveMap[routeId];
+          if (!item || !Number.isFinite(Number(item.lat)) || !Number.isFinite(Number(item.lng))) return;
+          const r = state.routes.find(x => x.id === routeId);
+          if (!r) return;
+          const ts = Number(item.ts || now);
+          if (ts >= Number(r.gpsUpdatedAt || 0)) {
+            r.liveLat = Number(item.lat);
+            r.liveLng = Number(item.lng);
+            r.gpsHeading = Number.isFinite(Number(item.heading)) ? Number(item.heading) : 0;
+            r.gpsAccuracy = Number.isFinite(Number(item.accuracy)) ? Number(item.accuracy) : 5;
+            r.gpsUpdatedAt = ts;
+            if (Number.isFinite(Number(item.traveled))) r.traveled = Number(item.traveled);
+            if (Number(item.dir) === -1 || Number(item.dir) === 1) r.dir = Number(item.dir);
+            if (["approaching", "scheduled", "finished"].includes(item.statusMode)) r.statusMode = item.statusMode;
+            changed = true;
+          }
+        });
+        if (changed) {
+          syncVendorMarkerToActiveRoute();
+          refreshCustomer(false);
+        }
+      }, () => {});
+    }
+
     function initFirestoreSync() {
       if (!FIREBASE_CONFIG.apiKey || !window.firebase) { document.getElementById("syncPill").textContent = "Sync: Local Only"; return; }
       try {
         if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
         fsDb = firebase.firestore(); fsEnabled = true;
-        document.getElementById("syncPill").textContent = "Sync: Firestore Live";
+        if (FIREBASE_CONFIG.databaseURL && firebase.database) {
+          rtdb = firebase.database();
+          rtdbEnabled = true;
+          initRealtimeDatabaseSync();
+        }
+        updateSyncBadge();
         fsDb.collection("choonpaan_routes").onSnapshot((snap) => {
           totalDocsCount = snap.size;
           applyIncomingRoutes(snap.docs.map(d => ({ id: d.id, ...d.data() })));
@@ -527,7 +580,23 @@
         const snap = await fsDb.collection("choonpaan_routes").get();
         totalDocsCount = snap.size;
         applyIncomingRoutes(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        if (rtdbEnabled && rtdb) {
+          const rtSnap = await rtdb.ref("live").get();
+          const liveMap = rtSnap.val() || {};
+          Object.keys(liveMap).forEach((routeId) => {
+            const item = liveMap[routeId];
+            const r = state.routes.find(x => x.id === routeId);
+            if (r && item && Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lng))) {
+              r.liveLat = Number(item.lat); r.liveLng = Number(item.lng);
+              r.gpsHeading = Number(item.heading || 0);
+              r.gpsUpdatedAt = Number(item.ts || Date.now());
+              if (Number.isFinite(Number(item.traveled))) r.traveled = Number(item.traveled);
+              if (["approaching", "scheduled", "finished"].includes(item.statusMode)) r.statusMode = item.statusMode;
+            }
+          });
+        }
         updateSyncBadge();
+        refreshCustomer(true);
         alert(`Sync සාර්ථකයි: ${state.routes.length} routes (Docs: ${totalDocsCount})`);
       } catch (err) {
         document.getElementById("syncPill").textContent = "Sync: Rules/Offline Fallback";
@@ -540,37 +609,48 @@
       const compact = sanitizeRouteForCloud(routeItem, now);
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(dedupeRoutes(state.routes).map(r => sanitizeRouteForCloud(r, r.updatedAt || now)))); } catch {}
       if (!fsEnabled || !fsDb) return;
-      if (!force && now - lastCloudWriteMs < 3500) return;
+      if (!force && now - lastCloudWriteMs < 15000) return;
       lastCloudWriteMs = now;
       try { await fsDb.collection("choonpaan_routes").doc(compact.id).set(compact, { merge: true }); updateSyncBadge(); }
       catch (err) { document.getElementById("syncPill").textContent = "Sync: Rules/Offline Fallback"; alert("Firestore write error: " + (err?.code || err?.message || err)); }
     }
 
     async function publishLiveGpsToCloud(routeItem, coordsPt, headingDeg, accuracyM, force = false) {
-      if (!routeItem || !fsEnabled || !fsDb) return;
+      if (!routeItem) return;
       const now = Date.now();
-      if (!force && now - lastGpsCloudWriteMs < GPS_CLOUD_MIN_INTERVAL_MS) return;
-      lastGpsCloudWriteMs = now;
+      if (!force && now - lastRtdbWriteMs < RTDB_WRITE_MIN_INTERVAL_MS) return;
+      lastRtdbWriteMs = now;
+
       routeItem.liveLat = coordsPt[0];
       routeItem.liveLng = coordsPt[1];
       routeItem.gpsHeading = headingDeg || 0;
-      routeItem.gpsAccuracy = accuracyM || 0;
+      routeItem.gpsAccuracy = accuracyM || 5;
       routeItem.gpsUpdatedAt = now;
       routeItem.updatedAt = now;
-      try {
-        await fsDb.collection("choonpaan_routes").doc(routeItem.id).set({
-          liveLat: routeItem.liveLat,
-          liveLng: routeItem.liveLng,
-          gpsHeading: routeItem.gpsHeading,
-          gpsAccuracy: routeItem.gpsAccuracy,
-          gpsUpdatedAt: routeItem.gpsUpdatedAt,
-          traveled: Number(routeItem.traveled) || 0,
-          dir: Number(routeItem.dir) === -1 ? -1 : 1,
-          statusMode: routeItem.statusMode || "approaching",
-          updatedAt: now,
-          writerId: CLIENT_ID
-        }, { merge: true });
-      } catch {}
+
+      const payload = {
+        lat: routeItem.liveLat,
+        lng: routeItem.liveLng,
+        heading: routeItem.gpsHeading,
+        accuracy: routeItem.gpsAccuracy,
+        traveled: Number(routeItem.traveled) || 0,
+        dir: Number(routeItem.dir) === -1 ? -1 : 1,
+        speedKmh: Number(routeItem.speedKmh) || 35,
+        statusMode: routeItem.statusMode || "approaching",
+        ts: now,
+        writerId: CLIENT_ID
+      };
+
+      if (rtdbEnabled && rtdb) {
+        try { await rtdb.ref(`live/${routeItem.id}`).set(payload); } catch {}
+      } else if (fsEnabled && fsDb) {
+        try {
+          await fsDb.collection("choonpaan_routes").doc(routeItem.id).set({
+            liveLat: payload.lat, liveLng: payload.lng, gpsHeading: payload.heading,
+            gpsUpdatedAt: now, traveled: payload.traveled, statusMode: payload.statusMode, updatedAt: now
+          }, { merge: true });
+        } catch {}
+      }
     }
 
     function applyIncomingRoutes(arr) {
@@ -579,18 +659,17 @@
       const now = Date.now();
       state.routes = clean.map(incoming => {
         const prev = byId.get(incoming.id);
-        const keepLocalDepart = prev && prev.statusMode === "approaching" && (now - (prev.updatedAt || 0)) < 8000;
-        const incomingGpsAge = Number(incoming.gpsUpdatedAt || 0) > 0 ? (now - Number(incoming.gpsUpdatedAt)) : Infinity;
+        const keepLocalDepart = prev && prev.statusMode === "approaching" && (now - (prev.updatedAt || 0)) < 12000;
         const prevGpsAge = prev && Number(prev.gpsUpdatedAt || 0) > 0 ? (now - Number(prev.gpsUpdatedAt)) : Infinity;
-        const usePrevGps = prev && prevGpsAge <= LIVE_GPS_MAX_AGE_MS && incomingGpsAge > prevGpsAge;
+        const keepLiveFromRtdb = prev && prevGpsAge <= LIVE_GPS_MAX_AGE_MS;
         const r = {
           ...incoming,
-          liveLat: usePrevGps ? prev.liveLat : incoming.liveLat,
-          liveLng: usePrevGps ? prev.liveLng : incoming.liveLng,
-          gpsHeading: usePrevGps ? prev.gpsHeading : incoming.gpsHeading,
-          gpsUpdatedAt: usePrevGps ? prev.gpsUpdatedAt : incoming.gpsUpdatedAt,
-          statusMode: keepLocalDepart ? prev.statusMode : incoming.statusMode,
-          traveled: keepLocalDepart ? Math.max(Number(prev.traveled || 0), Number(incoming.traveled || 0)) : incoming.traveled,
+          liveLat: keepLiveFromRtdb ? prev.liveLat : incoming.liveLat,
+          liveLng: keepLiveFromRtdb ? prev.liveLng : incoming.liveLng,
+          gpsHeading: keepLiveFromRtdb ? prev.gpsHeading : incoming.gpsHeading,
+          gpsUpdatedAt: keepLiveFromRtdb ? prev.gpsUpdatedAt : incoming.gpsUpdatedAt,
+          statusMode: keepLocalDepart ? prev.statusMode : (keepLiveFromRtdb ? prev.statusMode : incoming.statusMode),
+          traveled: keepLocalDepart ? Math.max(Number(prev.traveled || 0), Number(incoming.traveled || 0)) : (keepLiveFromRtdb ? prev.traveled : incoming.traveled),
           dir: keepLocalDepart ? prev.dir : incoming.dir,
           prevDistToDot: prev?.prevDistToDot ?? null
         };
@@ -741,7 +820,7 @@
       for (const r of state.routes) {
         const eff = getEffectiveRoutePosition(r, nowMs);
         const prevSmooth = smoothPositions.get(r.id)?.pos || eff.pos;
-        const vanPos = [prevSmooth[0] + (eff.pos[0] - prevSmooth[0]) * 0.65, prevSmooth[1] + (eff.pos[1] - prevSmooth[1]) * 0.65];
+        const vanPos = [prevSmooth[0] + (eff.pos[0] - prevSmooth[0]) * 0.72, prevSmooth[1] + (eff.pos[1] - prevSmooth[1]) * 0.72];
         smoothPositions.set(r.id, { pos: vanPos, source: eff.source, ageSec: eff.ageSec });
 
         const nearest = nearestPointOnRoute(r, originPt);
@@ -750,7 +829,7 @@
         const segs = normalizeSegments(r.segments ?? r.segmentsJson, r.coords);
         segs.forEach(s => L.polyline(s.coords, { color: s.unmapped ? "#f59e0b" : color, weight: r.id === state.selectedId ? 6 : 4.5, opacity: 0.9, dashArray: s.unmapped ? "8,8" : null }).addTo(customerLayerGroup));
         L.polyline([vanPos, nearest.pt], { color, weight: 2.5, dashArray: "9,9", opacity: 0.85, className: isApp ? "flow-dash" : "" }).addTo(customerLayerGroup);
-        const srcBadge = eff.source === "gps" ? `<span class="van-src-tag gps">GPS ${eff.ageSec}s</span>` : `<span class="van-src-tag">SIM ${eff.ageSec}s</span>`;
+        const srcBadge = eff.source === "gps" ? `<span class="van-src-tag gps">RTDB ${eff.ageSec}s</span>` : `<span class="van-src-tag">SIM ${eff.ageSec}s</span>`;
         const vanM = L.marker(vanPos, { icon: L.divIcon({ className: "van-marker-host", html: `<div class="van-wrap"><div class="van-badge ${isFin?"finished":(isSch?"scheduled":"")}">🍞</div><span class="van-name-tag ${isFin?"finished":(isSch?"scheduled":"")}">${r.routeName || r.name}</span>${srcBadge}</div>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(customerLayerGroup);
         vanM.on("click", () => { state.selectedId = r.id; refreshCustomer(true); });
         if (r.note) L.marker(vanPos, { interactive: false, icon: L.divIcon({ className: "note-host", html: `<div class="customer-note-badge">📝 ${r.note}</div>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(customerLayerGroup);
@@ -871,6 +950,10 @@
       hasStartedDriving = false;
       syncVendorMarkerToActiveRoute();
       await writeRouteToCloud(r, true);
+      if (rtdbEnabled && rtdb) {
+        const pt = posAtDistance(r, Number(r.traveled) || 0);
+        await publishLiveGpsToCloud(r, pt, currentHeadingDeg, 5, true);
+      }
       closeFullPages(); refreshCustomer(true);
     }
 
@@ -880,19 +963,11 @@
         state.routes.find((x) => x.id === state.selectedId) ||
         state.routes[state.routes.length - 1];
 
-      if (!r) {
-        alert("පළමුව පාරක් සේවය කරන්න.");
-        return;
-      }
+      if (!r) { alert("පළමුව පාරක් සේවය කරන්න."); return; }
 
-      activeRouteId = r.id;
-      state.selectedId = r.id;
-
+      activeRouteId = r.id; state.selectedId = r.id;
       buildMetrics(r);
-      if (!r.coords || r.coords.length < 2 || !r.totalDist) {
-        alert("මෙම පාරේ coordinates හමු නොවීය.");
-        return;
-      }
+      if (!r.coords || r.coords.length < 2 || !r.totalDist) { alert("මෙම පාරේ coordinates හමු නොවීය."); return; }
 
       const now = Date.now();
       const startPt = posAtDistance(r, 0);
@@ -900,34 +975,20 @@
       const heading = bearingDeg(startPt, nextPt);
 
       r.statusMode = "approaching";
-      r.traveled = 0;
-      r.dir = 1;
-      r.prevDistToDot = null;
-      r.departedAt = now;
-      r.updatedAt = now;
-      r.liveLat = startPt[0];
-      r.liveLng = startPt[1];
-      r.gpsHeading = heading;
-      r.gpsAccuracy = 5;
-      r.gpsUpdatedAt = now;
+      r.traveled = 0; r.dir = 1; r.prevDistToDot = null;
+      r.departedAt = now; r.updatedAt = now;
+      r.liveLat = startPt[0]; r.liveLng = startPt[1];
+      r.gpsHeading = heading; r.gpsAccuracy = 5; r.gpsUpdatedAt = now;
 
-      hasStartedDriving = true;
-      vehicleColorMode = "live";
-      state.running = true;
+      hasStartedDriving = true; vehicleColorMode = "live"; state.running = true;
       document.getElementById("runBtn").textContent = "▶ Live";
 
       if (vehicleMarker) vehicleMarker.setLatLng(startPt);
-      if (routeLine) {
-        routeLine.setLatLngs(r.coords);
-        routeLine.setStyle({ color: "#dc2626" });
-      }
+      if (routeLine) { routeLine.setLatLngs(r.coords); routeLine.setStyle({ color: "#dc2626" }); }
       map.panTo(startPt);
 
-      document.getElementById("manualStatus").textContent =
-        `🔴 Live Depart: ${r.routeName || r.bakery} ගමන් කරමින්...`;
-
-      closeFullPages();
-      refreshCustomer(true);
+      document.getElementById("manualStatus").textContent = `🔴 Live Depart: ${r.routeName || r.bakery} ගමන් කරමින්...`;
+      closeFullPages(); refreshCustomer(true);
 
       await writeRouteToCloud(r, true);
       await publishLiveGpsToCloud(r, startPt, heading, 5, true);
@@ -937,10 +998,7 @@
 
     async function fetchOverpassWithFallback(query) {
       for (const url of OVERPASS_ENDPOINTS) {
-        try {
-          const res = await fetch(url, { method: "POST", body: "data=" + encodeURIComponent(query) });
-          if (res.ok) return await res.json();
-        } catch {}
+        try { const res = await fetch(url, { method: "POST", body: "data=" + encodeURIComponent(query) }); if (res.ok) return await res.json(); } catch {}
       }
       throw new Error("All Overpass mirrors failed");
     }
@@ -970,114 +1028,30 @@
       } catch { document.getElementById("manualStatus").textContent = "Graph servers busy — Unmapped Path හෝ නැවත උත්සාහ කරන්න"; }
     }
 
-    function findNearestNode(pt, maxMeters = 110) {
-      let best = null, bestD = Infinity;
-      for (const n of roadNodes.values()) { const d = distM(pt, [n.lat, n.lon]); if (d < bestD) { bestD = d; best = n; } }
-      return bestD <= maxMeters ? best : null;
-    }
-
-    function getLookaheadBearing(fromId, nextId) {
-      const a = roadNodes.get(fromId), b = roadNodes.get(nextId);
-      if (!a || !b) return 0;
-      let curA = a, curB = b, total = distM([a.lat, a.lon], [b.lat, b.lon]), steps = 0;
-      while (total < 45 && steps < 4) {
-        const nxtId = [...curB.neighbors].find(id => id !== curA.id);
-        if (!nxtId) break;
-        const nxt = roadNodes.get(nxtId);
-        if (!nxt) break;
-        total += distM([curB.lat, curB.lon], [nxt.lat, nxt.lon]);
-        curA = curB; curB = nxt; steps += 1;
-      }
-      return bearingDeg([a.lat, a.lon], [curB.lat, curB.lon]);
-    }
-
-    function getForwardOptions(node) {
-      const origin = [node.lat, node.lon];
-      const prevNode = prevNodeId ? roadNodes.get(prevNodeId) : null;
-      const incomingBearing = prevNode ? bearingDeg([prevNode.lat, prevNode.lon], origin) : null;
-      return [...node.neighbors]
-        .filter(id => id !== prevNodeId)
-        .map(id => {
-          const t = roadNodes.get(id);
-          if (!t) return null;
-          const br = getLookaheadBearing(node.id, id);
-          const turnAngle = incomingBearing === null ? 0 : angleDiffDeg(incomingBearing, br);
-          const dist = distM(origin, [t.lat, t.lon]);
-          return { id, br, turnAngle, dist };
-        })
-        .filter(o => o && o.dist >= 6 && o.dist <= 220 && (incomingBearing === null || o.turnAngle <= 135))
-        .sort((a, b) => a.turnAngle - b.turnAngle);
-    }
-
+    function findNearestNode(pt, maxMeters = 110) { let best = null, bestD = Infinity; for (const n of roadNodes.values()) { const d = distM(pt, [n.lat, n.lon]); if (d < bestD) { bestD = d; best = n; } } return bestD <= maxMeters ? best : null; }
+    function getLookaheadBearing(fromId, nextId) { const a = roadNodes.get(fromId), b = roadNodes.get(nextId); if (!a || !b) return 0; let curA = a, curB = b, total = distM([a.lat, a.lon], [b.lat, b.lon]), steps = 0; while (total < 45 && steps < 4) { const nxtId = [...curB.neighbors].find(id => id !== curA.id); if (!nxtId) break; const nxt = roadNodes.get(nxtId); if (!nxt) break; total += distM([curB.lat, curB.lon], [nxt.lat, nxt.lon]); curA = curB; curB = nxt; steps += 1; } return bearingDeg([a.lat, a.lon], [curB.lat, curB.lon]); }
+    function getForwardOptions(node) { const origin = [node.lat, node.lon]; const prevNode = prevNodeId ? roadNodes.get(prevNodeId) : null; const incomingBearing = prevNode ? bearingDeg([prevNode.lat, prevNode.lon], origin) : null; return [...node.neighbors].filter(id => id !== prevNodeId).map(id => { const t = roadNodes.get(id); if (!t) return null; const br = getLookaheadBearing(node.id, id); const turnAngle = incomingBearing === null ? 0 : angleDiffDeg(incomingBearing, br); const dist = distM(origin, [t.lat, t.lon]); return { id, br, turnAngle, dist }; }).filter(o => o && o.dist >= 6 && o.dist <= 220 && (incomingBearing === null || o.turnAngle <= 135)).sort((a, b) => a.turnAngle - b.turnAngle); }
     function clearTurnArrows() { turnArrowsLayer.clearLayers(); awaitingTurnArrow = false; }
     function chooseTurnArrow(id) { clearTurnArrows(); nextNodeId = id; segProgress = 0; isMoving = true; document.getElementById("btnGoPause").textContent = "❚❚ Pause"; document.getElementById("manualStatus").textContent = "ගමන් කරමින්..."; }
-    function showTurnArrows(node, opts) {
-      clearTurnArrows(); isMoving = false; awaitingTurnArrow = true;
-      document.getElementById("btnGoPause").textContent = "▶ Go";
-      document.getElementById("manualStatus").textContent = "හන්දියක් — යන දිශාවේ ඊතලය තෝරන්න";
-      const origin = [node.lat, node.lon];
-      opts.forEach(opt => {
-        const id = typeof opt === "object" ? opt.id : opt;
-        const t = roadNodes.get(id); if (!t) return;
-        const nb = typeof opt === "object" && Number.isFinite(opt.br) ? opt.br : getLookaheadBearing(node.id, id);
-        const btnPos = offsetLatLngByPx(origin, nb, 58);
-        const svgArrow = `<svg width="20" height="20" viewBox="0 0 24 24" style="transform:rotate(${nb}deg)"><path d="M12 3L20 19L12 15L4 19L12 3Z" fill="#facc15"/></svg>`;
-        L.marker(btnPos, { zIndexOffset: 1050, icon: L.divIcon({ className: "turn-arrow-host", html: `<button class="dir-arrow-btn" onclick="event.stopPropagation();chooseTurnArrow(${id})">${svgArrow}</button>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(turnArrowsLayer);
-      });
-    }
-
-    function toggleUnmappedMode() {
-      unmappedMode = !unmappedMode;
-      const btn = document.getElementById("btnUnmappedToggle");
-      btn.textContent = unmappedMode ? "🛣️ Unmapped Path: ON" : "🛣️ Unmapped Path: OFF";
-      btn.classList.toggle("unmapped-on", unmappedMode);
-      document.getElementById("btnAddUnmappedPt").disabled = !unmappedMode;
-      if (unmappedMode) { hasStartedDriving = true; syncEndPointFab(); document.getElementById("manualStatus").textContent = "Unmapped mode ON — සිතියම මත click කරන්න හෝ වාහනය ඇදගන්න"; }
-      else document.getElementById("manualStatus").textContent = "Strict Road mode ON";
-    }
-
-    function addUnmappedWaypoint() {
-      const ll = vehicleMarker.getLatLng();
-      const pt = [ll.lat, ll.lng];
-      hasStartedDriving = true; syncEndPointFab();
-      appendManualPoint(pt, true);
-      document.getElementById("manualStatus").textContent = "Unmapped waypoint added";
-    }
-
+    function showTurnArrows(node, opts) { clearTurnArrows(); isMoving = false; awaitingTurnArrow = true; document.getElementById("btnGoPause").textContent = "▶ Go"; document.getElementById("manualStatus").textContent = "හන්දියක් — යන දිශාවේ ඊතලය තෝරන්න"; const origin = [node.lat, node.lon]; opts.forEach(opt => { const id = typeof opt === "object" ? opt.id : opt; const t = roadNodes.get(id); if (!t) return; const nb = typeof opt === "object" && Number.isFinite(opt.br) ? opt.br : getLookaheadBearing(node.id, id); const btnPos = offsetLatLngByPx(origin, nb, 58); const svgArrow = `<svg width="20" height="20" viewBox="0 0 24 24" style="transform:rotate(${nb}deg)"><path d="M12 3L20 19L12 15L4 19L12 3Z" fill="#facc15"/></svg>`; L.marker(btnPos, { zIndexOffset: 1050, icon: L.divIcon({ className: "turn-arrow-host", html: `<button class="dir-arrow-btn" onclick="event.stopPropagation();chooseTurnArrow(${id})">${svgArrow}</button>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(turnArrowsLayer); }); }
+    function toggleUnmappedMode() { unmappedMode = !unmappedMode; const btn = document.getElementById("btnUnmappedToggle"); btn.textContent = unmappedMode ? "🛣️ Unmapped Path: ON" : "🛣️ Unmapped Path: OFF"; btn.classList.toggle("unmapped-on", unmappedMode); document.getElementById("btnAddUnmappedPt").disabled = !unmappedMode; if (unmappedMode) { hasStartedDriving = true; syncEndPointFab(); document.getElementById("manualStatus").textContent = "Unmapped mode ON — සිතියම මත click කරන්න හෝ වාහනය ඇදගන්න"; } else document.getElementById("manualStatus").textContent = "Strict Road mode ON"; }
+    function addUnmappedWaypoint() { const ll = vehicleMarker.getLatLng(); const pt = [ll.lat, ll.lng]; hasStartedDriving = true; syncEndPointFab(); appendManualPoint(pt, true); document.getElementById("manualStatus").textContent = "Unmapped waypoint added"; }
     function selectMode(mode) { if (!SIMULATOR_ENABLED && mode === "manual") return; currentMode = mode; document.getElementById("modeManualBtn").classList.toggle("selected",mode==="manual"); document.getElementById("modeAutoBtn").classList.toggle("selected",mode==="auto"); document.getElementById("manualPanel").classList.toggle("hidden",!SIMULATOR_ENABLED || mode!=="manual"); document.getElementById("autoPanel").classList.toggle("hidden",mode!=="auto"); if (mode==="auto") { isMoving=false; clearTurnArrows(); } else stopAutoGps(); syncEndPointFab(); }
 
     async function toggleManualGo() {
       if (!SIMULATOR_ENABLED) return;
-      if (isMoving) {
-        isMoving = false;
-        document.getElementById("btnGoPause").textContent = "▶ Go";
-        document.getElementById("manualStatus").textContent = "Paused";
-        return;
-      }
-      if (!graphLoaded || !roadNodes.size) {
-        await loadRoadGraphAround(startPos);
-      }
+      if (isMoving) { isMoving = false; document.getElementById("btnGoPause").textContent = "▶ Go"; document.getElementById("manualStatus").textContent = "Paused"; return; }
+      if (!graphLoaded || !roadNodes.size) await loadRoadGraphAround(startPos);
       if (!curNodeId || !roadNodes.has(curNodeId)) {
         const snap = findNearestNode(vehicleMarker.getLatLng(), 160);
         if (!snap) {
-          unmappedMode = true;
-          document.getElementById("btnUnmappedToggle").textContent = "🛣️ Unmapped Path: ON";
-          document.getElementById("btnUnmappedToggle").classList.add("unmapped-on");
-          document.getElementById("btnAddUnmappedPt").disabled = false;
-          hasStartedDriving = true;
-          syncEndPointFab();
-          document.getElementById("manualStatus").textContent = "Graph නෑ — Unmapped Path ON වුණා (click map to draw)";
-          return;
+          unmappedMode = true; document.getElementById("btnUnmappedToggle").textContent = "🛣️ Unmapped Path: ON"; document.getElementById("btnUnmappedToggle").classList.add("unmapped-on"); document.getElementById("btnAddUnmappedPt").disabled = false; hasStartedDriving = true; syncEndPointFab();
+          document.getElementById("manualStatus").textContent = "Graph නෑ — Unmapped Path ON වුණා (click map to draw)"; return;
         }
         curNodeId = snap.id;
       }
       hasStartedDriving = true; vehicleColorMode = "live"; vehicleMarker.setIcon(makeVehicleIcon(currentHeadingDeg)); syncEndPointFab(); vehicleMarker.dragging.disable(); document.getElementById("btnUturn").disabled = false;
-      if (!nextNodeId) {
-        const node = roadNodes.get(curNodeId), opts = getForwardOptions(node);
-        if (opts.length === 1) { nextNodeId = opts[0].id; segProgress = 0; }
-        else if (opts.length > 1) { showTurnArrows(node, opts); return; }
-        else { document.getElementById("manualStatus").textContent = "මං අවසානය — ↩ ආපසු ඔබන්න"; return; }
-      }
+      if (!nextNodeId) { const node = roadNodes.get(curNodeId), opts = getForwardOptions(node); if (opts.length === 1) { nextNodeId = opts[0].id; segProgress = 0; } else if (opts.length > 1) { showTurnArrows(node, opts); return; } else { document.getElementById("manualStatus").textContent = "මං අවසානය — ↩ ආපසු ඔබන්න"; return; } }
       isMoving = true; document.getElementById("btnGoPause").textContent = "❚❚ Pause"; document.getElementById("manualStatus").textContent = "ගමන් කරමින්...";
     }
 
@@ -1087,7 +1061,7 @@
       if (autoRecording) return;
       autoRecording = true; autoTrail = []; autoGpsLine.setLatLngs([]); syncEndPointFab();
       document.getElementById("btnGpsStart").disabled=true; document.getElementById("btnGpsStop").disabled=false;
-      document.getElementById("autoStatus").textContent = "Auto GPS: Live GPS broadcast active";
+      document.getElementById("autoStatus").textContent = "Auto GPS: Live RTDB broadcast active";
       if (navigator.geolocation) {
         gpsWatchId = navigator.geolocation.watchPosition(pos => {
           const pt = [pos.coords.latitude, pos.coords.longitude], heading = Number.isFinite(pos.coords.heading) ? pos.coords.heading : currentHeadingDeg, acc = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : 0;
@@ -1096,7 +1070,7 @@
           vehicleMarker.setLatLng(pt); vehicleMarker.setIcon(makeVehicleIcon(heading)); map.panTo(pt);
           const activeR = state.routes.find(x => x.id === (activeRouteId || state.selectedId)) || state.routes[state.routes.length - 1];
           if (activeR) publishLiveGpsToCloud(activeR, pt, heading, acc);
-          document.getElementById("autoStatus").textContent = `Auto GPS: ±${Math.round(acc)}m · Live sync`;
+          document.getElementById("autoStatus").textContent = `Auto GPS: ±${Math.round(acc)}m · RTDB sync`;
         }, err => { document.getElementById("autoStatus").textContent = `Auto GPS error: ${err.message}`; }, { enableHighAccuracy: true, maximumAge: 1000 });
       }
     }
@@ -1112,10 +1086,11 @@
 
     async function clearSavedRoutes() {
       document.getElementById("menuDrawer").classList.add("hidden");
-      if (!confirm("Local සහ Firestore වල තියෙන සියලුම පාරවල් මකන්නද?")) return;
+      if (!confirm("Local, RTDB සහ Firestore වල තියෙන සියලුම පාරවල් මකන්නද?")) return;
       const oldIds = state.routes.map(r => r.id);
       state.routes = []; smoothPositions.clear(); manualSegments = []; unmappedLayerGroup.clearLayers();
       localStorage.removeItem(STORAGE_KEY);
+      if (rtdbEnabled && rtdb) { try { await rtdb.ref("live").remove(); } catch {} }
       if (fsEnabled && fsDb) {
         try {
           const snap = await fsDb.collection("choonpaan_routes").get();
@@ -1144,11 +1119,8 @@
             const pt = posAtDistance(r, r.traveled);
             const aheadPt = posAtDistance(r, Math.min(span, r.traveled + (r.dir || 1) * 10));
             const heading = bearingDeg(pt, aheadPt);
-            r.liveLat = pt[0];
-            r.liveLng = pt[1];
-            r.gpsHeading = heading;
-            r.gpsUpdatedAt = Date.now();
-            r.updatedAt = Date.now();
+            r.liveLat = pt[0]; r.liveLng = pt[1]; r.gpsHeading = heading;
+            r.gpsUpdatedAt = Date.now(); r.updatedAt = Date.now();
           }
           syncVendorMarkerToActiveRoute();
           const activeR = state.routes.find(x => x.id === (activeRouteId || state.selectedId)) || state.routes.find(x => x.statusMode === "approaching");
