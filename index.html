@@ -24,6 +24,11 @@
       padding: 20px; display: grid; gap: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.45);
     }
     .welcome-title { font-size: 19px; font-weight: 900; margin: 0; text-align: center; }
+    .welcome-ver {
+      justify-self: center; font-size: 10.5px; font-weight: 900;
+      color: #fde047; background: rgba(250, 204, 21, 0.14);
+      border: 1px solid rgba(250, 204, 21, 0.45); border-radius: 999px; padding: 2px 10px;
+    }
     .welcome-sub { font-size: 12px; color: #cbd5e1; text-align: center; margin: 0; }
     .welcome-choice {
       display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px;
@@ -202,6 +207,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
+      <span class="welcome-ver">v2.3-rtdb-smooth</span>
       <p class="welcome-sub">Hybrid RTDB Live + Firestore Routes · භූමිකාව තෝරන්න</p>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">
@@ -430,20 +436,11 @@
       const hasLiveGps = Number.isFinite(Number(r.liveLat)) && Number.isFinite(Number(r.liveLng)) && gpsUpdatedAt > 0 && (nowMs - gpsUpdatedAt) <= LIVE_GPS_MAX_AGE_MS;
       if (hasLiveGps) {
         const ageSec = Math.max(0, Math.round((nowMs - gpsUpdatedAt) / 1000));
-        let lat = Number(r.liveLat), lng = Number(r.liveLng);
-        // Smooth dead-reckoning between RTDB ticks when approaching
-        if (r.statusMode === "approaching" && (nowMs - gpsUpdatedAt) < 4000) {
-          const speedMps = (Number(r.speedKmh) || 35) * 1000 / 3600;
-          const extraDist = speedMps * ((nowMs - gpsUpdatedAt) / 1000);
-          if (r.coords && r.coords.length >= 2 && r.totalDist > 0) {
-            const baseTraveled = Number(r.traveled) || 0;
-            const projTraveled = Math.max(0, Math.min(r.totalDist, baseTraveled + (r.dir || 1) * extraDist));
-            const routePt = posAtDistance(r, projTraveled);
-            lat = lat + (routePt[0] - lat) * 0.45;
-            lng = lng + (routePt[1] - lng) * 0.45;
-          }
-        }
-        return { pos: [lat, lng], source: "gps", ageSec };
+        return {
+          pos: [Number(r.liveLat), Number(r.liveLng)],
+          source: "gps",
+          ageSec
+        };
       }
       const baseTraveled = Number(r.traveled) || 0;
       let projected = baseTraveled;
@@ -820,7 +817,12 @@
       for (const r of state.routes) {
         const eff = getEffectiveRoutePosition(r, nowMs);
         const prevSmooth = smoothPositions.get(r.id)?.pos || eff.pos;
-        const vanPos = [prevSmooth[0] + (eff.pos[0] - prevSmooth[0]) * 0.72, prevSmooth[1] + (eff.pos[1] - prevSmooth[1]) * 0.72];
+        const jumpM = distM(prevSmooth, eff.pos);
+        const alpha = jumpM > 200 ? 1 : 0.22;
+        const vanPos = [
+          prevSmooth[0] + (eff.pos[0] - prevSmooth[0]) * alpha,
+          prevSmooth[1] + (eff.pos[1] - prevSmooth[1]) * alpha
+        ];
         smoothPositions.set(r.id, { pos: vanPos, source: eff.source, ageSec: eff.ageSec });
 
         const nearest = nearestPointOnRoute(r, originPt);
