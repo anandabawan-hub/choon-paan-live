@@ -69,27 +69,28 @@
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
       pointer-events: none;
     }
-    .hud-group { display: flex; gap: 8px; align-items: center; pointer-events: auto; }
+    .hud-group { display: flex; gap: 6px; align-items: center; pointer-events: auto; flex-wrap: wrap; }
     .chip {
       border: 1px solid rgba(15,23,42,0.18);
       background: rgba(255,255,255,0.92); backdrop-filter: blur(10px);
-      color: #0f172a; border-radius: 999px; padding: 8px 13px;
-      font-size: 12px; font-weight: 900; cursor: pointer;
+      color: #0f172a; border-radius: 999px; padding: 7px 11px;
+      font-size: 11.5px; font-weight: 900; cursor: pointer;
       box-shadow: 0 6px 16px rgba(15,23,42,0.14);
     }
     .chip.active { background: rgba(15,23,42,0.95); color: #fff; }
     .chip.gps-mode { background: #1d4ed8; color: #fff; border-color: #93c5fd; }
     .chip.sim-mode { background: #0f172a; color: #fde047; border-color: #facc15; }
+    .chip.auto-mode { background: #059669; color: #fff; border-color: #6ee7b7; }
 
     .range-box {
-      display: inline-flex; align-items: center; gap: 6px;
+      display: inline-flex; align-items: center; gap: 5px;
       background: rgba(255,255,255,0.92); backdrop-filter: blur(10px);
-      border: 1px solid rgba(15,23,42,0.18); border-radius: 999px; padding: 4px 8px;
-      font-size: 12px; font-weight: 800; color: #0f172a;
+      border: 1px solid rgba(15,23,42,0.18); border-radius: 999px; padding: 3px 7px;
+      font-size: 11.5px; font-weight: 800; color: #0f172a;
     }
     .range-box button {
-      width: 26px; height: 26px; border-radius: 50%; border: 0;
-      background: rgba(15,23,42,0.92); color: #fff; font-size: 15px; font-weight: 800; cursor: pointer;
+      width: 24px; height: 24px; border-radius: 50%; border: 0;
+      background: rgba(15,23,42,0.92); color: #fff; font-size: 14px; font-weight: 800; cursor: pointer;
     }
 
     /* Vendor 3 Main Trip Buttons on Map */
@@ -182,14 +183,16 @@
     .pin-wrap { position: relative; width: 28px; height: 28px; }
     .pin-core { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #f59e0b; border: 2.5px solid #0f172a; }
 
-    .van-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; transform: translate(-50%, -50%); cursor: pointer; }
-    .van-badge { width: 34px; height: 34px; border-radius: 50%; background: #0f172a; color: #fff; border: 2.5px solid #dc2626; display: grid; place-items: center; font-size: 15px; }
+    .van-wrap { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; transform: translate(-50%, -50%); cursor: pointer; }
+    .van-gps-rings { position: absolute; top: 17px; left: 50%; width: 0; height: 0; pointer-events: none; z-index: 0; }
+    .van-gps-rings .gps-wave-ring { width: 32px; height: 32px; margin: -16px 0 0 -16px; }
+    .van-badge { position: relative; z-index: 2; width: 34px; height: 34px; border-radius: 50%; background: #0f172a; color: #fff; border: 2.5px solid #dc2626; display: grid; place-items: center; font-size: 15px; }
     .van-badge.finished { border-color: #64748b; background: #475569; }
     .van-badge.scheduled { border-color: #2563eb; background: #1e3a8a; }
     .van-badge.gps-live { border-color: #93c5fd; background: #1d4ed8; box-shadow: 0 0 0 6px rgba(37,99,235,0.28); }
-    .van-name-tag { padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 900; color: #fff; background: #dc2626; border: 1.5px solid #fff; white-space: nowrap; }
+    .van-name-tag { position: relative; z-index: 2; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 900; color: #fff; background: #dc2626; border: 1.5px solid #fff; white-space: nowrap; }
     .van-name-tag.scheduled { background: #2563eb; } .van-name-tag.finished { background: #64748b; } .van-name-tag.gps-live { background: #1d4ed8; }
-    .van-src-tag { padding: 0 5px; border-radius: 999px; font-size: 8.5px; font-weight: 900; color: #0f172a; background: #fde047; border: 1px solid #0f172a; white-space: nowrap; }
+    .van-src-tag { position: relative; z-index: 2; padding: 0 5px; border-radius: 999px; font-size: 8.5px; font-weight: 900; color: #0f172a; background: #fde047; border: 1px solid #0f172a; white-space: nowrap; }
     .van-src-tag.gps { background: #22c55e; color: #fff; border-color: #fff; }
 
     .bell-cluster-wrap { position: relative; width: 34px; height: 34px; display: flex; flex-direction: column; align-items: center; justify-content: center; transform: translate(-50%, -50%); cursor: pointer; }
@@ -271,7 +274,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v3.2-gps-sync</span>
+      <span class="welcome-ver">v3.3-gps-fixed</span>
       <p class="welcome-sub">Hybrid RTDB Live + Firestore Routes · භූමිකාව තෝරන්න</p>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">
@@ -288,14 +291,14 @@
 
   <div id="map"></div>
 
-  <!-- Top Telemetry (Always at the very top) -->
+  <!-- Top Telemetry -->
   <div class="telemetry-stack">
     <div class="sync-pill" id="syncPill">Sync: Connecting...</div>
     <div class="gps-status-pill" id="gpsStatusPill">📍 GPS OFF</div>
     <div class="diag-pill" id="diagPill">DIAG: waiting for RTDB...</div>
   </div>
 
-  <!-- Header: Left = Mode Toggle (Vendor) / Range (Customer), Right = Menu -->
+  <!-- Header -->
   <div class="hud-top">
     <div class="hud-group" id="customerHudGroup">
       <div class="range-box">
@@ -304,6 +307,7 @@
         <button onclick="stepRange(1)">+</button>
       </div>
       <button class="chip active" id="runBtn" onclick="toggleRun()">▶ Live</button>
+      <button class="chip auto-mode" id="customerModeBtn" onclick="cycleCustomerViewMode()">🔄 Auto</button>
     </div>
     <div class="hud-group" id="vendorHudGroup" style="display:none">
       <button class="chip sim-mode" id="vendorModeToggleBtn" onclick="toggleVendorSimGpsMode()">🚗 Simulation Mode</button>
@@ -445,17 +449,18 @@
     const RANGE_STEPS = [0, 500, 1000, 1500, 2000, 3000, 5000, 7500, 10000];
     const CLIENT_ID = "c_" + Math.random().toString(36).slice(2, 9);
     const OVERPASS_ENDPOINTS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
-    const LIVE_GPS_MAX_AGE_MS = 25000, RTDB_WRITE_MIN_INTERVAL_MS = 600;
+    const LIVE_GPS_MAX_AGE_MS = 300000, RTDB_WRITE_MIN_INTERVAL_MS = 600;
 
     let fsDb = null, rtdb = null, fsEnabled = false, rtdbEnabled = false;
     let isSavingRoute = false, lastCloudWriteMs = 0, lastRtdbWriteMs = 0, totalDocsCount = 0;
     const state = { role: "customer", me: [...START_POS], pin: [...START_POS], hasPin: false, rangeIdx: 4, running: true, selectedId: null, alarms: {}, routes: [] };
+    let customerViewMode = "auto"; // "auto" | "gps" | "sim"
     let map, meMarker, pinMarker, rangeCircle, customerLayerGroup, turnArrowsLayer, unmappedLayerGroup;
     let vehicleMarker, gpsWaveMarker, scheduleBadgeMarker, startMarker, endMarker, routeLine, autoGpsLine;
     let planePathMarkers = [], clusterRegistry = [], lastPlaneSig = "", activeAlarmKey = null, activeAlarmMeters = 250;
     let lastFrame = performance.now(), lastFrameDt = 0.016, audioCtx = null, alarmTimer = null, ringingAlarmKey = null;
     const roadNodes = new Map();
-    let graphLoaded = false, vendorMode = "simulation"; // "simulation" | "gps"
+    let graphLoaded = false, vendorMode = "simulation";
     let startPos = [...START_POS], endPos = null;
     let curNodeId = null, nextNodeId = null, prevNodeId = null, segProgress = 0, speedKmh = 30, isMoving = false, awaitingTurnArrow = false;
     let manualTrail = [], manualSegments = [], unmappedMode = false, pendingUnmappedTarget = null;
@@ -465,6 +470,18 @@
     const glideStateMap = new Map(), etaSmoothMap = new Map(), vanMarkersMap = new Map(), noteMarkersMap = new Map();
     const tetherLinesMap = new Map(), routeLinesMap = new Map(), clusterMarkersMap = new Map();
     let lastCustomerMetaSig = "", diagStickyUntil = 0, diagStickyText = "", diagStickySeverity = "ok", uiToastTimer = null;
+
+    function cycleCustomerViewMode() {
+      customerViewMode = customerViewMode === "auto" ? "gps" : (customerViewMode === "gps" ? "sim" : "auto");
+      const btn = document.getElementById("customerModeBtn");
+      if (btn) {
+        if (customerViewMode === "auto") { btn.textContent = "🔄 Auto"; btn.className = "chip auto-mode"; }
+        else if (customerViewMode === "gps") { btn.textContent = "📡 GPS"; btn.className = "chip gps-mode"; }
+        else { btn.textContent = "🚗 SIM"; btn.className = "chip sim-mode"; }
+      }
+      lastCustomerMetaSig = "";
+      refreshCustomer(true);
+    }
 
     function setGpsStatusPill(text, cls = "") {
       const el = document.getElementById("gpsStatusPill");
@@ -480,11 +497,6 @@
       el.classList.remove("hidden");
       clearTimeout(uiToastTimer);
       uiToastTimer = setTimeout(() => el.classList.add("hidden"), holdMs);
-    }
-    function setDiagAlert(text, severity = "warn", holdMs = 3500) {
-      diagStickyText = text; diagStickySeverity = severity; diagStickyUntil = Date.now() + holdMs;
-      updateDiagPill();
-      if (state.role === "customer") showUiToast(text, severity, Math.min(holdMs, 3200));
     }
     function updateDiagPill(liveSummary = "") {
       const el = document.getElementById("diagPill");
@@ -578,10 +590,8 @@
     function applyRtdbSampleToRoute(r, item, nowMs) {
       const lat = Number(item.lat), lng = Number(item.lng);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
-      const ts = Number(item.ts || nowMs), prevTs = Number(r.gpsUpdatedAt || 0);
-      if (prevTs > 0 && ts < prevTs) return false;
+      const ts = Number(item.ts || nowMs);
       const prevLat = Number(r.liveLat), prevLng = Number(r.liveLng);
-      const gapSec = prevTs > 0 ? Math.max(0, (ts - prevTs) / 1000) : 0;
       const packetJumpM = (Number.isFinite(prevLat) && Number.isFinite(prevLng)) ? distM([prevLat, prevLng], [lat, lng]) : 0;
       if (Number.isFinite(Number(item.traveled))) r.traveled = Number(item.traveled);
       if (Number(item.dir) === -1 || Number(item.dir) === 1) r.dir = Number(item.dir);
@@ -592,16 +602,19 @@
       r.gpsHeading = Number.isFinite(Number(item.heading)) ? Number(item.heading) : 0;
       r.gpsAccuracy = Number.isFinite(Number(item.accuracy)) ? Number(item.accuracy) : 5;
       r.gpsUpdatedAt = ts;
-      const g = glideStateMap.get(r.id) || { pos: [lat, lng], target: [lat, lng], speedMps: (r.speedKmh||35)*1000/3600, lastJumpM: 0, lastGapSec: 0 };
-      g.target = [lat, lng]; g.lastJumpM = Math.round(packetJumpM); g.lastGapSec = Number(gapSec.toFixed(1));
-      glideStateMap.set(r.id, g);
+      r.localReceivedAt = nowMs;
+      glideStateMap.set(r.id, { pos: [lat, lng], target: [lat, lng], speedMps: (r.speedKmh||35)*1000/3600, lastJumpM: Math.round(packetJumpM), lastGapSec: 0 });
       return true;
     }
 
     function getEffectiveRoutePosition(r, nowMs = Date.now()) {
-      const gpsUpdatedAt = Number(r.gpsUpdatedAt || 0);
-      const isGpsActive = r.liveMode === "gps" && Number.isFinite(Number(r.liveLat)) && Number.isFinite(Number(r.liveLng)) && gpsUpdatedAt > 0 && (nowMs - gpsUpdatedAt) <= LIVE_GPS_MAX_AGE_MS;
-      if (isGpsActive) return { pos: [Number(r.liveLat), Number(r.liveLng)], source: "gps", ageSec: Math.round((nowMs - gpsUpdatedAt)/1000) };
+      const hasLiveCoords = Number.isFinite(Number(r.liveLat)) && Number.isFinite(Number(r.liveLng));
+      const ageMs = Math.max(0, nowMs - Number(r.localReceivedAt || r.gpsUpdatedAt || nowMs));
+      const isGpsFromRtdb = r.liveMode === "gps" && hasLiveCoords;
+      const wantGps = customerViewMode === "gps" ? hasLiveCoords : (customerViewMode === "sim" ? false : (isGpsFromRtdb && ageMs <= LIVE_GPS_MAX_AGE_MS));
+      if (wantGps && hasLiveCoords) {
+        return { pos: [Number(r.liveLat), Number(r.liveLng)], source: "gps", ageSec: Math.round(ageMs / 1000) };
+      }
       const baseTraveled = Number(r.traveled) || 0;
       let projected = baseTraveled;
       if (r.totalDist > 0) { const span = r.totalDist * 2; const mod = ((projected % span) + span) % span; projected = mod <= r.totalDist ? mod : span - mod; }
@@ -613,8 +626,15 @@
       rtdb.ref("live").on("value", (snap) => {
         const liveMap = snap.val() || {}, now = Date.now();
         let changed = false;
-        Object.keys(liveMap).forEach(routeId => { const r = state.routes.find(x => x.id === routeId); if (r && liveMap[routeId] && applyRtdbSampleToRoute(r, liveMap[routeId], now)) changed = true; });
-        if (changed) { syncVendorOverlays(); refreshCustomer(true); }
+        Object.keys(liveMap).forEach(routeId => {
+          const r = state.routes.find(x => x.id === routeId);
+          if (r && liveMap[routeId] && applyRtdbSampleToRoute(r, liveMap[routeId], now)) changed = true;
+        });
+        if (changed) {
+          lastCustomerMetaSig = "";
+          syncVendorOverlays();
+          refreshCustomer(true);
+        }
       }, () => {});
     }
 
@@ -644,6 +664,7 @@
           const rtSnap = await rtdb.ref("live").get(), liveMap = rtSnap.val() || {}, now = Date.now();
           Object.keys(liveMap).forEach(routeId => { const r = state.routes.find(x => x.id === routeId); if (r && liveMap[routeId]) applyRtdbSampleToRoute(r, liveMap[routeId], now); });
         }
+        lastCustomerMetaSig = "";
         updateSyncBadge(); refreshCustomer(true); showUiToast(`Sync OK: ${state.routes.length} routes`, "info");
       } catch (err) { showUiToast("Firestore read error: " + (err?.code || err?.message || err), "alert", 3500); }
     }
@@ -673,9 +694,8 @@
       const clean = dedupeRoutes(arr), byId = new Map(state.routes.map(r => [r.id, r])), now = Date.now();
       state.routes = clean.map(incoming => {
         const prev = byId.get(incoming.id);
-        const keepLocalDepart = prev && prev.statusMode === "approaching" && (now - (prev.updatedAt||0)) < 12000;
-        const keepLiveFromRtdb = prev && Number(prev.gpsUpdatedAt||0) > 0 && (now - Number(prev.gpsUpdatedAt)) <= LIVE_GPS_MAX_AGE_MS;
-        const r = { ...incoming, liveMode: keepLiveFromRtdb ? prev.liveMode : "simulation", liveLat: keepLiveFromRtdb ? prev.liveLat : incoming.liveLat, liveLng: keepLiveFromRtdb ? prev.liveLng : incoming.liveLng, gpsHeading: keepLiveFromRtdb ? prev.gpsHeading : incoming.gpsHeading, gpsUpdatedAt: keepLiveFromRtdb ? prev.gpsUpdatedAt : incoming.gpsUpdatedAt, statusMode: keepLocalDepart ? prev.statusMode : (keepLiveFromRtdb ? prev.statusMode : incoming.statusMode), traveled: keepLocalDepart ? Math.max(Number(prev.traveled||0), Number(incoming.traveled||0)) : (keepLiveFromRtdb ? prev.traveled : incoming.traveled), dir: keepLocalDepart ? prev.dir : incoming.dir, rounds: (prev?.rounds?.length ? prev.rounds : incoming.rounds) || [], prevDistToDot: prev?.prevDistToDot ?? null };
+        const keepLocalLive = prev && prev.liveMode === "gps";
+        const r = { ...incoming, liveMode: keepLocalLive ? prev.liveMode : (incoming.liveMode || "simulation"), liveLat: keepLocalLive ? prev.liveLat : incoming.liveLat, liveLng: keepLocalLive ? prev.liveLng : incoming.liveLng, gpsHeading: keepLocalLive ? prev.gpsHeading : incoming.gpsHeading, gpsUpdatedAt: keepLocalLive ? prev.gpsUpdatedAt : incoming.gpsUpdatedAt, localReceivedAt: prev?.localReceivedAt || now, rounds: (prev?.rounds?.length ? prev.rounds : incoming.rounds) || [], prevDistToDot: prev?.prevDistToDot ?? null };
         buildMetrics(r); return r;
       });
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.routes)); } catch {}
@@ -770,21 +790,17 @@
             routeLine.setStyle({ color: r.statusMode === "approaching" ? "#dc2626" : (r.statusMode === "scheduled" ? "#2563eb" : "#64748b") });
           }
         }
-        updateDiagPill(`DIAG: ${vendorMode.toUpperCase()} · route=${r ? (r.routeName||r.id) : "none"} · mode=${r?.statusMode || "-"} · pos=${nowPos[0].toFixed(4)},${nowPos[1].toFixed(4)}`);
+        updateDiagPill(`DIAG: ${vendorMode.toUpperCase()} · route=${r ? (r.routeName||r.id) : "none"} · pos=${nowPos[0].toFixed(4)},${nowPos[1].toFixed(4)}`);
       }
     }
 
-    /* 3 Main Trip Buttons -> Route Picker -> Map Color + Rounds Modal */
     function openRoutePickerModal(mode) {
       pendingTripMode = mode;
       const titles = { approaching: "🔴 දැම්ම ගමන — මාර්ගය තෝරාගන්න", scheduled: "🔵 අද ගමන — මාර්ගය තෝරාගන්න", finished: "⚪ හෙට ගමන — මාර්ගය තෝරාගන්න" };
       document.getElementById("routePickerTitle").textContent = titles[mode] || "මාර්ගය තෝරාගන්න";
       const listEl = document.getElementById("routePickerList");
-      if (!state.routes.length) {
-        listEl.innerHTML = `<div class="row-item">පාරවල් සේවය කර නැත. Menu එකෙන් "අලුත් පාරක් සේවය කරන්න" තෝරන්න.</div>`;
-      } else {
-        listEl.innerHTML = state.routes.map(r => `<button type="button" class="route-pick-item ${r.id===activeRouteId?"active":""}" onclick="onPickRouteForTrip('${r.id}')"><strong>🚐 ${r.routeName || r.bakery}</strong><span style="font-size:11.5px;color:#475569">${r.bakery} · ${r.name}</span></button>`).join("");
-      }
+      if (!state.routes.length) listEl.innerHTML = `<div class="row-item">පාරවල් සේවය කර නැත. Menu එකෙන් "අලුත් පාරක් සේවය කරන්න" තෝරන්න.</div>`;
+      else listEl.innerHTML = state.routes.map(r => `<button type="button" class="route-pick-item ${r.id===activeRouteId?"active":""}" onclick="onPickRouteForTrip('${r.id}')"><strong>🚐 ${r.routeName || r.bakery}</strong><span style="font-size:11.5px;color:#475569">${r.bakery} · ${r.name}</span></button>`).join("");
       document.getElementById("routePickerModal").classList.remove("hidden");
     }
 
@@ -794,32 +810,19 @@
       if (!r) return;
       activeRouteId = r.id; state.selectedId = r.id;
       buildMetrics(r);
-
       const now = Date.now();
       const basePos = vendorMode === "gps" ? [...state.me] : (r.coords?.[0] ? [...r.coords[0]] : [...state.me]);
       const color = pendingTripMode === "approaching" ? "#dc2626" : (pendingTripMode === "scheduled" ? "#2563eb" : "#64748b");
-
-      r.statusMode = pendingTripMode;
-      r.traveled = 0; r.dir = 1; r.prevDistToDot = null;
-      r.liveLat = basePos[0]; r.liveLng = basePos[1];
-      r.gpsUpdatedAt = now; r.updatedAt = now;
-
-      routeLine.setLatLngs(r.coords);
-      routeLine.setStyle({ color, weight: 5.5, opacity: 0.95 });
+      r.statusMode = pendingTripMode; r.traveled = 0; r.dir = 1; r.prevDistToDot = null;
+      r.liveLat = basePos[0]; r.liveLng = basePos[1]; r.gpsUpdatedAt = now; r.updatedAt = now;
+      routeLine.setLatLngs(r.coords); routeLine.setStyle({ color, weight: 5.5, opacity: 0.95 });
       if (state.role === "vendor" && vendorMode === "simulation") routeLine.addTo(map);
       if (vehicleMarker) vehicleMarker.setLatLng(basePos);
       map.panTo(basePos);
-
       await writeRouteToCloud(r, true);
       await publishLiveGpsToCloud(r, basePos, currentHeadingDeg, 5, true, vendorMode);
-
-      if (pendingTripMode === "scheduled" || pendingTripMode === "finished") {
-        openMultiRoundsModal(r);
-      } else {
-        hasStartedDriving = true; vehicleColorMode = "live"; state.running = true;
-        syncVendorOverlays();
-        showUiToast(`🔴 ${r.routeName || r.bakery} දැම්ම පිටත් වුණා`, "info");
-      }
+      if (pendingTripMode === "scheduled" || pendingTripMode === "finished") openMultiRoundsModal(r);
+      else { hasStartedDriving = true; vehicleColorMode = "live"; state.running = true; syncVendorOverlays(); showUiToast(`🔴 ${r.routeName || r.bakery} දැම්ම පිටත් වුණා`, "info"); }
     }
 
     function openMultiRoundsModal(r) {
@@ -827,42 +830,28 @@
       const isTom = r.statusMode === "finished";
       document.getElementById("multiRoundsTitle").textContent = isTom ? `⚪ හෙට වට වල වේලාවන් (${r.routeName})` : `🔵 අද වට වල වේලාවන් (${r.routeName})`;
       const existing = Array.isArray(r.rounds) && r.rounds.length ? r.rounds : [{ label: "1 වැනි වටය", time: "07:30" }, { label: "2 වැනි වටය", time: "15:30" }];
-      const box = document.getElementById("multiRoundsRows");
-      box.innerHTML = "";
+      const box = document.getElementById("multiRoundsRows"); box.innerHTML = "";
       existing.forEach((rd, i) => addRoundTimeRow(rd.time || "08:00", `${i+1} වැනි වටය`));
       document.getElementById("roundNoteInput").value = r.note || "";
       document.getElementById("multiRoundsModal").classList.remove("hidden");
     }
 
     function addRoundTimeRow(timeVal = "08:00", customLabel = "") {
-      const box = document.getElementById("multiRoundsRows");
-      const idx = box.children.length + 1;
-      const row = document.createElement("div");
-      row.className = "round-row";
+      const box = document.getElementById("multiRoundsRows"), idx = box.children.length + 1;
+      const row = document.createElement("div"); row.className = "round-row";
       row.innerHTML = `<span class="round-lbl">${customLabel || `${idx} වැනි වටය`}</span><input type="time" class="rd-time" value="${timeVal}" /><button type="button" class="red" style="width:auto;padding:6px 10px" onclick="this.parentElement.remove();reindexRounds()">✕</button>`;
       box.appendChild(row);
     }
-    function reindexRounds() {
-      [...document.querySelectorAll("#multiRoundsRows .round-row")].forEach((row, i) => { row.querySelector(".round-lbl").textContent = `${i+1} වැනි වටය`; });
-    }
+    function reindexRounds() { [...document.querySelectorAll("#multiRoundsRows .round-row")].forEach((row, i) => { row.querySelector(".round-lbl").textContent = `${i+1} වැනි වටය`; }); }
     async function saveMultiRoundSchedule() {
-      const r = state.routes.find(x => x.id === pendingScheduleRouteId);
-      if (!r) return;
+      const r = state.routes.find(x => x.id === pendingScheduleRouteId); if (!r) return;
       const rows = [...document.querySelectorAll("#multiRoundsRows .round-row")];
       const rounds = rows.map((row, i) => ({ label: `${i+1} වැනි වටය`, time: row.querySelector(".rd-time").value || "08:00" }));
-      r.rounds = rounds;
-      r.slots = rounds.map(rd => minToAmPm(parseHHMM(rd.time)));
-      r.selectedTime = r.slots[0] || "08:00 AM";
-      r.note = document.getElementById("roundNoteInput").value.trim();
-      r.updatedAt = Date.now();
+      r.rounds = rounds; r.slots = rounds.map(rd => minToAmPm(parseHHMM(rd.time))); r.selectedTime = r.slots[0] || "08:00 AM"; r.note = document.getElementById("roundNoteInput").value.trim(); r.updatedAt = Date.now();
       document.getElementById("multiRoundsModal").classList.add("hidden");
-      await writeRouteToCloud(r, true);
-      syncVendorOverlays();
-      refreshCustomer(true);
-      showUiToast(`✅ ${rounds.length} වට සේවය වුණා`, "info");
+      await writeRouteToCloud(r, true); syncVendorOverlays(); refreshCustomer(true); showUiToast(`✅ ${rounds.length} වට සේවය වුණා`, "info");
     }
 
-    /* Customer Map + Dock */
     function ensureAudioCtx() { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; if (!audioCtx) audioCtx = new AC(); if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {}); return audioCtx; }
     function playTone(ctx, freq, off, dur, type = "triangle", peak = 0.22) { const now = ctx.currentTime + off, osc = ctx.createOscillator(), g = ctx.createGain(); osc.type = type; osc.frequency.setValueAtTime(freq, now); g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(peak, now+0.03); g.gain.exponentialRampToValueAtTime(0.0001, now+dur); osc.connect(g); g.connect(ctx.destination); osc.start(now); osc.stop(now+dur+0.02); }
     function playSoundOnce(tone) { const ctx = ensureAudioCtx(); if (!ctx) return 1100; const seq = tone === "loud" ? [1050,1380,1050,1380] : [659.25,587.33,523.25,440]; seq.forEach((f,i)=>playTone(ctx,f,i*0.2,0.16,tone==="loud"?"square":"triangle",0.2)); return 1100; }
@@ -909,7 +898,7 @@
 
       const metaSig = state.routes.map(r => {
         const eff = getEffectiveRoutePosition(r, nowMs);
-        return `${r.id}:${r.statusMode}:${eff.source}:${r.selectedId===r.id}:${r.note||""}:${r.coords?.length||0}`;
+        return `${r.id}:${r.statusMode}:${eff.source}:${customerViewMode}:${r.note||""}:${r.coords?.length||0}`;
       }).join("|") + `|sel:${state.selectedId}`;
       const needMetaRebuild = rebuildCards || metaSig !== lastCustomerMetaSig;
       if (needMetaRebuild) lastCustomerMetaSig = metaSig;
@@ -923,8 +912,7 @@
         if (isGpsLive) anyGpsLive = true;
 
         const vanPos = r.statusMode === "approaching" ? stepGlidePos(r.id, eff.pos, (Number(r.speedKmh)||35)*1000/3600, lastFrameDt) : eff.pos;
-        const g = glideStateMap.get(r.id);
-        if (r.statusMode === "approaching" && !diagSummary) diagSummary = `DIAG: ${r.routeName||r.name} · ${eff.source.toUpperCase()} age ${eff.ageSec}s · gap ${g?.lastGapSec??0}s · pktΔ ${g?.lastJumpM??0}m`;
+        if (r.statusMode === "approaching" && !diagSummary) diagSummary = `DIAG: ${r.routeName||r.name} · ${eff.source.toUpperCase()} (${customerViewMode}) age ${eff.ageSec}s`;
 
         const nearest = nearestPointOnRoute(r, originPt);
         const isFin = r.statusMode === "finished", isSch = r.statusMode === "scheduled", isApp = r.statusMode === "approaching";
@@ -943,10 +931,11 @@
         if (!tether) { tether = L.polyline([vanPos, isGpsLive ? vanPos : nearest.pt], { color, weight: 2.5, dashArray: "9,9", opacity: 0.85, className: isApp ? "flow-dash" : "" }).addTo(map); tetherLinesMap.set(r.id, tether); }
         else { tether.setLatLngs([vanPos, isGpsLive ? vanPos : nearest.pt]); tether.setStyle({ color, className: isApp ? "flow-dash" : "" }); }
 
+        const ringsHtml = isGpsLive ? `<div class="van-gps-rings"><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div></div>` : "";
         const roundsLine = Array.isArray(r.rounds) && r.rounds.length ? `<span class="van-src-tag">${r.rounds.map(rd=>rd.time).join(" · ")}</span>` : "";
         const srcBadge = isGpsLive ? `<span class="van-src-tag gps">📡 GPS LIVE ${eff.ageSec}s</span>` : `<span class="van-src-tag">SIM ${eff.ageSec}s</span>`;
         const badgeCls = isGpsLive ? "gps-live" : (isFin ? "finished" : (isSch ? "scheduled" : ""));
-        const iconHtml = `<div class="van-wrap"><div class="van-badge ${badgeCls}">🚐</div><span class="van-name-tag ${badgeCls}">${r.routeName||r.name}</span>${srcBadge}${roundsLine}</div>`;
+        const iconHtml = `<div class="van-wrap">${ringsHtml}<div class="van-badge ${badgeCls}">🚐</div><span class="van-name-tag ${badgeCls}">${r.routeName||r.name}</span>${srcBadge}${roundsLine}</div>`;
         let vanM = vanMarkersMap.get(r.id);
         if (!vanM) { vanM = L.marker(vanPos, { icon: L.divIcon({ className: "van-marker-host", html: iconHtml, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map); vanM.on("click", () => { state.selectedId = r.id; refreshCustomer(true); }); vanMarkersMap.set(r.id, vanM); }
         else { vanM.setLatLng(vanPos); vanM.setIcon(L.divIcon({ className: "van-marker-host", html: iconHtml, iconSize:[0,0], iconAnchor:[0,0] })); }
