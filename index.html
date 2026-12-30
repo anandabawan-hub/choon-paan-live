@@ -51,7 +51,7 @@
     .chip.active { background: rgba(15,23,42,0.92); color: #fff; }
     .chip.amber { background: #d97706; color: #fff; border-color: #d97706; }
 
-    /* Compact Trip Switch Pill (replaces huge half-screen launch page) */
+    /* Compact Trip Switch Pill */
     .trip-switch-bar {
       position: fixed; left: 50%; top: 62px; transform: translateX(-50%);
       z-index: 730; display: inline-flex; align-items: center; gap: 8px;
@@ -375,7 +375,7 @@
 
     const SIMULATOR_ENABLED = true;
     const LIVE_GPS_MAX_AGE_MS = 15000;
-    const GPS_CLOUD_MIN_INTERVAL_MS = 2500;
+    const GPS_CLOUD_MIN_INTERVAL_MS = 2000;
 
     let fsDb = null, fsEnabled = false, isSavingRoute = false, lastCloudWriteMs = 0, lastGpsCloudWriteMs = 0, totalDocsCount = 0;
     const state = { role: "customer", me: [...START_POS], pin: [...START_POS], hasPin: false, rangeIdx: 4, running: true, selectedId: null, alarms: {}, routes: [] };
@@ -546,13 +546,31 @@
       catch (err) { document.getElementById("syncPill").textContent = "Sync: Rules/Offline Fallback"; alert("Firestore write error: " + (err?.code || err?.message || err)); }
     }
 
-    async function publishLiveGpsToCloud(routeItem, coordsPt, headingDeg, accuracyM) {
+    async function publishLiveGpsToCloud(routeItem, coordsPt, headingDeg, accuracyM, force = false) {
       if (!routeItem || !fsEnabled || !fsDb) return;
       const now = Date.now();
-      if (now - lastGpsCloudWriteMs < GPS_CLOUD_MIN_INTERVAL_MS) return;
+      if (!force && now - lastGpsCloudWriteMs < GPS_CLOUD_MIN_INTERVAL_MS) return;
       lastGpsCloudWriteMs = now;
-      routeItem.liveLat = coordsPt[0]; routeItem.liveLng = coordsPt[1]; routeItem.gpsHeading = headingDeg || 0; routeItem.gpsAccuracy = accuracyM || 0; routeItem.gpsUpdatedAt = now; routeItem.updatedAt = now;
-      try { await fsDb.collection("choonpaan_routes").doc(routeItem.id).set({ liveLat: routeItem.liveLat, liveLng: routeItem.liveLng, gpsHeading: routeItem.gpsHeading, gpsAccuracy: routeItem.gpsAccuracy, gpsUpdatedAt: routeItem.gpsUpdatedAt, updatedAt: now, writerId: CLIENT_ID }, { merge: true }); } catch {}
+      routeItem.liveLat = coordsPt[0];
+      routeItem.liveLng = coordsPt[1];
+      routeItem.gpsHeading = headingDeg || 0;
+      routeItem.gpsAccuracy = accuracyM || 0;
+      routeItem.gpsUpdatedAt = now;
+      routeItem.updatedAt = now;
+      try {
+        await fsDb.collection("choonpaan_routes").doc(routeItem.id).set({
+          liveLat: routeItem.liveLat,
+          liveLng: routeItem.liveLng,
+          gpsHeading: routeItem.gpsHeading,
+          gpsAccuracy: routeItem.gpsAccuracy,
+          gpsUpdatedAt: routeItem.gpsUpdatedAt,
+          traveled: Number(routeItem.traveled) || 0,
+          dir: Number(routeItem.dir) === -1 ? -1 : 1,
+          statusMode: routeItem.statusMode || "approaching",
+          updatedAt: now,
+          writerId: CLIENT_ID
+        }, { merge: true });
+      } catch {}
     }
 
     function applyIncomingRoutes(arr) {
@@ -562,8 +580,15 @@
       state.routes = clean.map(incoming => {
         const prev = byId.get(incoming.id);
         const keepLocalDepart = prev && prev.statusMode === "approaching" && (now - (prev.updatedAt || 0)) < 8000;
+        const incomingGpsAge = Number(incoming.gpsUpdatedAt || 0) > 0 ? (now - Number(incoming.gpsUpdatedAt)) : Infinity;
+        const prevGpsAge = prev && Number(prev.gpsUpdatedAt || 0) > 0 ? (now - Number(prev.gpsUpdatedAt)) : Infinity;
+        const usePrevGps = prev && prevGpsAge <= LIVE_GPS_MAX_AGE_MS && incomingGpsAge > prevGpsAge;
         const r = {
           ...incoming,
+          liveLat: usePrevGps ? prev.liveLat : incoming.liveLat,
+          liveLng: usePrevGps ? prev.liveLng : incoming.liveLng,
+          gpsHeading: usePrevGps ? prev.gpsHeading : incoming.gpsHeading,
+          gpsUpdatedAt: usePrevGps ? prev.gpsUpdatedAt : incoming.gpsUpdatedAt,
           statusMode: keepLocalDepart ? prev.statusMode : incoming.statusMode,
           traveled: keepLocalDepart ? Math.max(Number(prev.traveled || 0), Number(incoming.traveled || 0)) : incoming.traveled,
           dir: keepLocalDepart ? prev.dir : incoming.dir,
@@ -716,7 +741,7 @@
       for (const r of state.routes) {
         const eff = getEffectiveRoutePosition(r, nowMs);
         const prevSmooth = smoothPositions.get(r.id)?.pos || eff.pos;
-        const vanPos = [prevSmooth[0] + (eff.pos[0] - prevSmooth[0]) * 0.45, prevSmooth[1] + (eff.pos[1] - prevSmooth[1]) * 0.45];
+        const vanPos = [prevSmooth[0] + (eff.pos[0] - prevSmooth[0]) * 0.65, prevSmooth[1] + (eff.pos[1] - prevSmooth[1]) * 0.65];
         smoothPositions.set(r.id, { pos: vanPos, source: eff.source, ageSec: eff.ageSec });
 
         const nearest = nearestPointOnRoute(r, originPt);
@@ -848,30 +873,66 @@
       await writeRouteToCloud(r, true);
       closeFullPages(); refreshCustomer(true);
     }
+
     async function departNowRed() {
-      const r = state.routes.find(x=>x.id===activeRouteId) || state.routes[state.routes.length - 1];
-      if (!r) { alert("පළමුව පාරක් සේවය කරන්න."); return; }
-      activeRouteId = r.id; state.selectedId = r.id;
+      const r =
+        state.routes.find((x) => x.id === activeRouteId) ||
+        state.routes.find((x) => x.id === state.selectedId) ||
+        state.routes[state.routes.length - 1];
+
+      if (!r) {
+        alert("පළමුව පාරක් සේවය කරන්න.");
+        return;
+      }
+
+      activeRouteId = r.id;
+      state.selectedId = r.id;
+
       buildMetrics(r);
+      if (!r.coords || r.coords.length < 2 || !r.totalDist) {
+        alert("මෙම පාරේ coordinates හමු නොවීය.");
+        return;
+      }
+
+      const now = Date.now();
+      const startPt = posAtDistance(r, 0);
+      const nextPt = posAtDistance(r, Math.min(r.totalDist, 10));
+      const heading = bearingDeg(startPt, nextPt);
+
       r.statusMode = "approaching";
       r.traveled = 0;
       r.dir = 1;
       r.prevDistToDot = null;
-      r.updatedAt = Date.now();
-      hasStartedDriving = false;
+      r.departedAt = now;
+      r.updatedAt = now;
+      r.liveLat = startPt[0];
+      r.liveLng = startPt[1];
+      r.gpsHeading = heading;
+      r.gpsAccuracy = 5;
+      r.gpsUpdatedAt = now;
+
+      hasStartedDriving = true;
       vehicleColorMode = "live";
       state.running = true;
       document.getElementById("runBtn").textContent = "▶ Live";
-      const startPt = posAtDistance(r, 0);
-      vehicleMarker.setLatLng(startPt);
-      routeLine.setLatLngs(r.coords);
-      routeLine.setStyle({ color: "#dc2626" });
+
+      if (vehicleMarker) vehicleMarker.setLatLng(startPt);
+      if (routeLine) {
+        routeLine.setLatLngs(r.coords);
+        routeLine.setStyle({ color: "#dc2626" });
+      }
       map.panTo(startPt);
-      document.getElementById("manualStatus").textContent = `🔴 Live Depart: ${r.routeName || r.bakery} ගමන් කරමින්...`;
-      await writeRouteToCloud(r, true);
+
+      document.getElementById("manualStatus").textContent =
+        `🔴 Live Depart: ${r.routeName || r.bakery} ගමන් කරමින්...`;
+
       closeFullPages();
       refreshCustomer(true);
+
+      await writeRouteToCloud(r, true);
+      await publishLiveGpsToCloud(r, startPt, heading, 5, true);
     }
+
     async function savePageNote() { const r = state.routes.find(x=>x.id===activeRouteId); if (!r) return; r.note = document.getElementById("pageNoteInput").value.trim(); await writeRouteToCloud(r, true); refreshCustomer(true); alert("Note සේවය විය!"); }
 
     async function fetchOverpassWithFallback(query) {
@@ -1075,13 +1136,25 @@
             if (r.statusMode !== "approaching") continue;
             if (!r.totalDist || r.totalDist <= 0) buildMetrics(r);
             const span = Math.max(1, r.totalDist || 1);
-            r.traveled = (r.traveled||0) + (((r.speedKmh||35)*1000)/3600)*dt*(r.dir||1);
+            const speedMps = (Number(r.speedKmh) || 35) * 1000 / 3600;
+            const prevTraveled = Number(r.traveled) || 0;
+            r.traveled = prevTraveled + speedMps * dt * (r.dir || 1);
             if (r.traveled >= span) { r.traveled = span; r.dir = -1; }
             else if (r.traveled <= 0) { r.traveled = 0; r.dir = 1; }
+            const pt = posAtDistance(r, r.traveled);
+            const aheadPt = posAtDistance(r, Math.min(span, r.traveled + (r.dir || 1) * 10));
+            const heading = bearingDeg(pt, aheadPt);
+            r.liveLat = pt[0];
+            r.liveLng = pt[1];
+            r.gpsHeading = heading;
+            r.gpsUpdatedAt = Date.now();
+            r.updatedAt = Date.now();
           }
           syncVendorMarkerToActiveRoute();
-          const activeR = state.routes.find(x => x.id === (activeRouteId || state.selectedId));
-          if (activeR && activeR.statusMode === "approaching") writeRouteToCloud(activeR, false);
+          const activeR = state.routes.find(x => x.id === (activeRouteId || state.selectedId)) || state.routes.find(x => x.statusMode === "approaching");
+          if (activeR && activeR.statusMode === "approaching" && !autoRecording) {
+            publishLiveGpsToCloud(activeR, [activeR.liveLat, activeR.liveLng], activeR.gpsHeading || 0, 5, false);
+          }
         }
         if (state.role === "customer") refreshCustomer(false);
       }
