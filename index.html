@@ -207,7 +207,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v2.4-rtdb-glide</span>
+      <span class="welcome-ver">v2.5-rtdb-reuse</span>
       <p class="welcome-sub">Hybrid RTDB Live + Firestore Routes · භූමිකාව තෝරන්න</p>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">
@@ -399,7 +399,15 @@
     let unmappedMode = false, pendingUnmappedTarget = null;
     let currentHeadingDeg = 0, hasStartedDriving = false, vehicleColorMode = "draft", gpsWatchId = null, autoRecording = false, autoTrail = [];
     let activeRouteId = null;
+
+    // Marker reuse maps (prevents stop-and-go flicker on every frame)
     const smoothPositions = new Map();
+    const vanMarkersMap = new Map();
+    const noteMarkersMap = new Map();
+    const tetherLinesMap = new Map();
+    const routeLinesMap = new Map();
+    const clusterMarkersMap = new Map();
+    let lastCustomerMetaSig = "";
 
     function openWelcomeScreen() { document.getElementById("menuDrawer").classList.add("hidden"); document.getElementById("welcomeScreen").classList.remove("hidden"); }
     function enterFromWelcome(role) { document.getElementById("welcomeScreen").classList.add("hidden"); setRole(role); }
@@ -437,26 +445,16 @@
       const ts = Number(item.ts || nowMs);
       if (ts < Number(r.gpsUpdatedAt || 0)) return false;
 
-      const prevLat = Number(r.liveLat), prevLng = Number(r.liveLng), prevTs = Number(r.gpsUpdatedAt || 0);
-      const dtSec = (ts - prevTs) / 1000;
-      if (Number.isFinite(prevLat) && Number.isFinite(prevLng) && prevTs > 0 && dtSec >= 0.25 && dtSec <= 10) {
-        const dMeters = distM([prevLat, prevLng], [lat, lng]);
-        if (dMeters > 1 && dMeters < 250) {
-          const rawVx = (lat - prevLat) / dtSec;
-          const rawVy = (lng - prevLng) / dtSec;
-          r.vxLat = (r.vxLat || 0) * 0.4 + rawVx * 0.6;
-          r.vyLng = (r.vyLng || 0) * 0.4 + rawVy * 0.6;
-        }
-      }
+      if (Number.isFinite(Number(item.traveled))) r.traveled = Number(item.traveled);
+      if (Number(item.dir) === -1 || Number(item.dir) === 1) r.dir = Number(item.dir);
+      if (Number.isFinite(Number(item.speedKmh))) r.speedKmh = Number(item.speedKmh);
+      if (["approaching", "scheduled", "finished"].includes(item.statusMode)) r.statusMode = item.statusMode;
 
       r.liveLat = lat;
       r.liveLng = lng;
       r.gpsHeading = Number.isFinite(Number(item.heading)) ? Number(item.heading) : 0;
       r.gpsAccuracy = Number.isFinite(Number(item.accuracy)) ? Number(item.accuracy) : 5;
       r.gpsUpdatedAt = ts;
-      if (Number.isFinite(Number(item.traveled))) r.traveled = Number(item.traveled);
-      if (Number(item.dir) === -1 || Number(item.dir) === 1) r.dir = Number(item.dir);
-      if (["approaching", "scheduled", "finished"].includes(item.statusMode)) r.statusMode = item.statusMode;
       return true;
     }
 
@@ -466,17 +464,26 @@
       if (hasLiveGps) {
         const ageMs = Math.max(0, nowMs - gpsUpdatedAt);
         const ageSec = Math.round(ageMs / 1000);
-        let lat = Number(r.liveLat), lng = Number(r.liveLng);
-        // Gentle velocity glide up to 2.5s when approaching to avoid stop-and-go pauses
-        if (r.statusMode === "approaching" && ageMs <= 2500) {
-          const glideSec = ageMs / 1000;
-          const vx = Number(r.vxLat) || 0, vy = Number(r.vyLng) || 0;
-          if (Math.abs(vx) > 0 || Math.abs(vy) > 0) {
-            lat += vx * glideSec * 0.85;
-            lng += vy * glideSec * 0.85;
-          }
+        // Route-based glide when approaching so it never jumps off-road or stalls between RTDB packets
+        if (r.statusMode === "approaching" && r.coords && r.coords.length >= 2 && r.totalDist > 0 && ageMs <= 3500) {
+          const speedMps = (Number(r.speedKmh) || 35) * 1000 / 3600;
+          const span = r.totalDist * 2;
+          const base = Number(r.traveled) || 0;
+          const proj = (base + (r.dir || 1) * speedMps * (ageMs / 1000)) % span;
+          const norm = proj < 0 ? proj + span : proj;
+          const distOnRoute = norm <= r.totalDist ? norm : span - norm;
+          const routePt = posAtDistance(r, distOnRoute);
+          const blend = Math.min(0.65, ageMs / 2500);
+          return {
+            pos: [
+              Number(r.liveLat) + (routePt[0] - Number(r.liveLat)) * blend,
+              Number(r.liveLng) + (routePt[1] - Number(r.liveLng)) * blend
+            ],
+            source: "gps",
+            ageSec
+          };
         }
-        return { pos: [lat, lng], source: "gps", ageSec };
+        return { pos: [Number(r.liveLat), Number(r.liveLng)], source: "gps", ageSec };
       }
       const baseTraveled = Number(r.traveled) || 0;
       let projected = baseTraveled;
@@ -685,8 +692,6 @@
           liveLng: keepLiveFromRtdb ? prev.liveLng : incoming.liveLng,
           gpsHeading: keepLiveFromRtdb ? prev.gpsHeading : incoming.gpsHeading,
           gpsUpdatedAt: keepLiveFromRtdb ? prev.gpsUpdatedAt : incoming.gpsUpdatedAt,
-          vxLat: prev?.vxLat || 0,
-          vyLng: prev?.vyLng || 0,
           statusMode: keepLocalDepart ? prev.statusMode : (keepLiveFromRtdb ? prev.statusMode : incoming.statusMode),
           traveled: keepLocalDepart ? Math.max(Number(prev.traveled || 0), Number(incoming.traveled || 0)) : (keepLiveFromRtdb ? prev.traveled : incoming.traveled),
           dir: keepLocalDepart ? prev.dir : incoming.dir,
@@ -756,6 +761,15 @@
       const mid=[(originPt[0]+dotPt[0])/2,(originPt[1]+dotPt[1])/2]; planePathMarkers.push(L.marker(mid,{interactive:false,icon:L.divIcon({className:"",html:`<div class="plane-gap-label" style="color:${color}">${fmtDist(distMeters)}</div>`,iconSize:[72,20],iconAnchor:[36,10]})}).addTo(map));
     }
 
+    function clearCustomerReuseLayers() {
+      vanMarkersMap.forEach(m => map.removeLayer(m)); vanMarkersMap.clear();
+      noteMarkersMap.forEach(m => map.removeLayer(m)); noteMarkersMap.clear();
+      tetherLinesMap.forEach(l => map.removeLayer(l)); tetherLinesMap.clear();
+      routeLinesMap.forEach(arr => arr.forEach(l => map.removeLayer(l))); routeLinesMap.clear();
+      clusterMarkersMap.forEach(m => map.removeLayer(m)); clusterMarkersMap.clear();
+      lastCustomerMetaSig = "";
+    }
+
     function addBaseTileLayerWithFallback(targetMap) {
       const esriLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19 });
       const cartoLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", { subdomains: "abcd", maxZoom: 19 });
@@ -820,7 +834,7 @@
       document.getElementById("autoPanel").classList.toggle("hidden", !isVendor || currentMode !== "auto");
       syncEndPointFab();
       if (isVendor) {
-        customerLayerGroup.clearLayers(); clearPlanePaths(); map.removeLayer(rangeCircle); map.removeLayer(pinMarker);
+        customerLayerGroup.clearLayers(); clearCustomerReuseLayers(); clearPlanePaths(); map.removeLayer(rangeCircle); map.removeLayer(pinMarker);
         vehicleMarker.addTo(map); if (startMarker) startMarker.addTo(map); if (endMarker) endMarker.addTo(map);
         routeLine.addTo(map); autoGpsLine.addTo(map); turnArrowsLayer.addTo(map); unmappedLayerGroup.addTo(map); syncVendorMarkerToActiveRoute();
       } else {
@@ -832,15 +846,25 @@
 
     function refreshCustomer(rebuildCards = false) {
       if (state.role !== "customer") return;
-      customerLayerGroup.clearLayers();
       const nowMs = Date.now(), originPt = getOriginPt(), rangeM = RANGE_STEPS[state.rangeIdx];
       rangeCircle.setLatLng(originPt); rangeCircle.setRadius(rangeM);
+
+      const activeIds = new Set(state.routes.map(r => r.id));
+      vanMarkersMap.forEach((m, id) => { if (!activeIds.has(id)) { map.removeLayer(m); vanMarkersMap.delete(id); } });
+      noteMarkersMap.forEach((m, id) => { if (!activeIds.has(id)) { map.removeLayer(m); noteMarkersMap.delete(id); } });
+      tetherLinesMap.forEach((l, id) => { if (!activeIds.has(id)) { map.removeLayer(l); tetherLinesMap.delete(id); } });
+      routeLinesMap.forEach((arr, id) => { if (!activeIds.has(id)) { arr.forEach(l => map.removeLayer(l)); routeLinesMap.delete(id); } });
+
+      const metaSig = state.routes.map(r => `${r.id}:${r.statusMode}:${r.selectedId === r.id}:${r.note || ""}:${r.coords?.length || 0}`).join("|") + `|sel:${state.selectedId}`;
+      const needMetaRebuild = rebuildCards || metaSig !== lastCustomerMetaSig;
+      if (needMetaRebuild) lastCustomerMetaSig = metaSig;
+
       const clusters = [], cardItems = [], planeParts = [];
       for (const r of state.routes) {
         const eff = getEffectiveRoutePosition(r, nowMs);
         const prevSmooth = smoothPositions.get(r.id)?.pos || eff.pos;
         const jumpM = distM(prevSmooth, eff.pos);
-        const alpha = jumpM > 200 ? 1 : (1 - Math.exp(-7.5 * Math.max(0.008, lastFrameDt)));
+        const alpha = jumpM > 250 ? 1 : (1 - Math.exp(-12 * Math.max(0.008, lastFrameDt)));
         const vanPos = [
           prevSmooth[0] + (eff.pos[0] - prevSmooth[0]) * alpha,
           prevSmooth[1] + (eff.pos[1] - prevSmooth[1]) * alpha
@@ -850,16 +874,53 @@
         const nearest = nearestPointOnRoute(r, originPt);
         const isFin = r.statusMode === "finished", isSch = r.statusMode === "scheduled", isApp = r.statusMode === "approaching";
         const color = isFin ? "#64748b" : (isSch ? "#2563eb" : "#dc2626");
-        const segs = normalizeSegments(r.segments ?? r.segmentsJson, r.coords);
-        segs.forEach(s => L.polyline(s.coords, { color: s.unmapped ? "#f59e0b" : color, weight: r.id === state.selectedId ? 6 : 4.5, opacity: 0.9, dashArray: s.unmapped ? "8,8" : null }).addTo(customerLayerGroup));
-        L.polyline([vanPos, nearest.pt], { color, weight: 2.5, dashArray: "9,9", opacity: 0.85, className: isApp ? "flow-dash" : "" }).addTo(customerLayerGroup);
+
+        if (needMetaRebuild) {
+          const oldLines = routeLinesMap.get(r.id) || [];
+          oldLines.forEach(l => map.removeLayer(l));
+          const segs = normalizeSegments(r.segments ?? r.segmentsJson, r.coords);
+          const newLines = segs.map(s => L.polyline(s.coords, { color: s.unmapped ? "#f59e0b" : color, weight: r.id === state.selectedId ? 6 : 4.5, opacity: 0.9, dashArray: s.unmapped ? "8,8" : null }).addTo(map));
+          routeLinesMap.set(r.id, newLines);
+        }
+
+        let tether = tetherLinesMap.get(r.id);
+        if (!tether) {
+          tether = L.polyline([vanPos, nearest.pt], { color, weight: 2.5, dashArray: "9,9", opacity: 0.85, className: isApp ? "flow-dash" : "" }).addTo(map);
+          tetherLinesMap.set(r.id, tether);
+        } else {
+          tether.setLatLngs([vanPos, nearest.pt]);
+          tether.setStyle({ color, className: isApp ? "flow-dash" : "" });
+        }
+
         const srcBadge = eff.source === "gps" ? `<span class="van-src-tag gps">RTDB ${eff.ageSec}s</span>` : `<span class="van-src-tag">SIM ${eff.ageSec}s</span>`;
-        const vanM = L.marker(vanPos, { icon: L.divIcon({ className: "van-marker-host", html: `<div class="van-wrap"><div class="van-badge ${isFin?"finished":(isSch?"scheduled":"")}">🍞</div><span class="van-name-tag ${isFin?"finished":(isSch?"scheduled":"")}">${r.routeName || r.name}</span>${srcBadge}</div>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(customerLayerGroup);
-        vanM.on("click", () => { state.selectedId = r.id; refreshCustomer(true); });
-        if (r.note) L.marker(vanPos, { interactive: false, icon: L.divIcon({ className: "note-host", html: `<div class="customer-note-badge">📝 ${r.note}</div>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(customerLayerGroup);
+        const iconHtml = `<div class="van-wrap"><div class="van-badge ${isFin?"finished":(isSch?"scheduled":"")}">🍞</div><span class="van-name-tag ${isFin?"finished":(isSch?"scheduled":"")}">${r.routeName || r.name}</span>${srcBadge}</div>`;
+        let vanM = vanMarkersMap.get(r.id);
+        if (!vanM) {
+          vanM = L.marker(vanPos, { icon: L.divIcon({ className: "van-marker-host", html: iconHtml, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map);
+          vanM.on("click", () => { state.selectedId = r.id; refreshCustomer(true); });
+          vanMarkersMap.set(r.id, vanM);
+        } else {
+          vanM.setLatLng(vanPos);
+          vanM.setIcon(L.divIcon({ className: "van-marker-host", html: iconHtml, iconSize:[0,0], iconAnchor:[0,0] }));
+        }
+
+        let noteM = noteMarkersMap.get(r.id);
+        if (r.note) {
+          if (!noteM) {
+            noteM = L.marker(vanPos, { interactive: false, icon: L.divIcon({ className: "note-host", html: `<div class="customer-note-badge">📝 ${r.note}</div>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map);
+            noteMarkersMap.set(r.id, noteM);
+          } else {
+            noteM.setLatLng(vanPos);
+          }
+        } else if (noteM) {
+          map.removeLayer(noteM);
+          noteMarkersMap.delete(r.id);
+        }
+
         const ptPx = map.latLngToContainerPoint(nearest.pt);
         let found = clusters.find(c => Math.hypot(ptPx.x - c.px, ptPx.y - c.py) <= 34);
         if (found) found.items.push({ r, nearest }); else clusters.push({ latlng: nearest.pt, px: ptPx.x, py: ptPx.y, items: [{ r, nearest }] });
+
         const distToDot = Math.round(distM(vanPos, nearest.pt));
         const activeAl = getActiveAlarmForRoute(r.id);
         if (activeAl && isApp && distToDot <= activeAl.meters) { activeAl.fired = true; startRingingAlarm(r, activeAl, distToDot); }
@@ -871,15 +932,22 @@
           cardItems.push({ r, isFin, isSch, isApp, eff, clockText: isFin ? `හෙට ${r.selectedTime}` : (isSch ? `අද ${r.selectedTime}` : fmtClock(distToDot/((r.speedKmh||35)*1000/3600), sign)), subText: isFin ? fmtDist(nearest.dist) : `${sign}${distToDot}m · ${eff.source.toUpperCase()} ${eff.ageSec}s` });
         }
       }
+
       clusterRegistry = clusters;
-      clusters.forEach((c, idx) => {
-        const hasActive = c.items.some(x => !!getActiveAlarmForRoute(x.r.id));
-        const mode = c.items[0].r.statusMode;
-        const cls = mode === "approaching" ? "live-red" : (mode === "scheduled" ? "scheduled-blue" : "finished-grey");
-        L.marker(c.latlng, { zIndexOffset: hasActive ? 1100 : 500, icon: L.divIcon({ className: "cluster-marker-host", html: `<div class="bell-cluster-wrap" onclick="event.stopPropagation();openClusterModal(${idx})"><div class="bell-btn ${cls} ${hasActive?"alarm-active":""}">🔔${c.items.length>1?`<span class="bell-multi-dot"></span>`:""}</div>${hasActive?`<span class="bell-active-tag">ACTIVE</span>`:""}</div>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(customerLayerGroup);
-      });
+      if (needMetaRebuild) {
+        clusterMarkersMap.forEach(m => map.removeLayer(m)); clusterMarkersMap.clear();
+        clusters.forEach((c, idx) => {
+          const hasActive = c.items.some(x => !!getActiveAlarmForRoute(x.r.id));
+          const mode = c.items[0].r.statusMode;
+          const cls = mode === "approaching" ? "live-red" : (mode === "scheduled" ? "scheduled-blue" : "finished-grey");
+          const cm = L.marker(c.latlng, { zIndexOffset: hasActive ? 1100 : 500, icon: L.divIcon({ className: "cluster-marker-host", html: `<div class="bell-cluster-wrap" onclick="event.stopPropagation();openClusterModal(${idx})"><div class="bell-btn ${cls} ${hasActive?"alarm-active":""}">🔔${c.items.length>1?`<span class="bell-multi-dot"></span>`:""}</div>${hasActive?`<span class="bell-active-tag">ACTIVE</span>`:""}</div>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map);
+          clusterMarkersMap.set(idx, cm);
+        });
+      }
+
       const planeSig = `${originPt[0].toFixed(5)},${originPt[1].toFixed(5)}|${rangeM}|` + planeParts.map(p => `${p.r.id}:${p.nearest.pt[0].toFixed(5)},${p.nearest.pt[1].toFixed(5)}:${p.color}`).join("|");
       if (rebuildCards || planeSig !== lastPlaneSig) { lastPlaneSig = planeSig; clearPlanePaths(); planeParts.forEach(p => renderPlanePathToDot(originPt, p.nearest.pt, p.nearest.dist, p.color)); }
+
       if (rebuildCards) {
         const fill = (w, c, list) => { document.getElementById(w).classList.toggle("empty", !list.length); document.getElementById(c).innerHTML = list.map(({ r, isFin, isSch, clockText, subText }) => `<div class="node-card ${isFin?"muted":(isSch?"scheduled-card":"")}" data-route-id="${r.id}" onclick="state.selectedId='${r.id}';refreshCustomer(true)"><div class="nc-top"><span class="nc-name ${isFin?"grey":(isSch?"blue":"red")}">${r.routeName||r.name}</span><span class="nc-clock">${clockText}</span></div><div class="nc-sub">${subText}${r.note?` · 📝 ${r.note}`:""}</div><div class="nc-actions" onclick="event.stopPropagation()"><button class="nc-btn alt" onclick="openSlotAlarmModal('${r.id}','${r.slots[0]||"08:00 AM"}')">🔔</button></div></div>`).join(""); };
         fill("colWrapApproaching", "colApproaching", cardItems.filter(x => x.isApp)); fill("colWrapScheduled", "colScheduled", cardItems.filter(x => x.isSch)); fill("colWrapFinished", "colFinished", cardItems.filter(x => x.isFin));
@@ -1002,7 +1070,6 @@
       r.traveled = 0; r.dir = 1; r.prevDistToDot = null;
       r.departedAt = now; r.updatedAt = now;
       r.liveLat = startPt[0]; r.liveLng = startPt[1];
-      r.vxLat = 0; r.vyLng = 0;
       r.gpsHeading = heading; r.gpsAccuracy = 5; r.gpsUpdatedAt = now;
 
       hasStartedDriving = true; vehicleColorMode = "live"; state.running = true;
@@ -1113,7 +1180,7 @@
       document.getElementById("menuDrawer").classList.add("hidden");
       if (!confirm("Local, RTDB සහ Firestore වල තියෙන සියලුම පාරවල් මකන්නද?")) return;
       const oldIds = state.routes.map(r => r.id);
-      state.routes = []; smoothPositions.clear(); manualSegments = []; unmappedLayerGroup.clearLayers();
+      state.routes = []; smoothPositions.clear(); clearCustomerReuseLayers(); manualSegments = []; unmappedLayerGroup.clearLayers();
       localStorage.removeItem(STORAGE_KEY);
       if (rtdbEnabled && rtdb) { try { await rtdb.ref("live").remove(); } catch {} }
       if (fsEnabled && fsDb) {
