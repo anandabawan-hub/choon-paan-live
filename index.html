@@ -207,7 +207,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v2.3-rtdb-smooth</span>
+      <span class="welcome-ver">v2.4-rtdb-glide</span>
       <p class="welcome-sub">Hybrid RTDB Live + Firestore Routes · භූමිකාව තෝරන්න</p>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">
@@ -391,7 +391,7 @@
     let map, meMarker, pinMarker, rangeCircle, customerLayerGroup, turnArrowsLayer, unmappedLayerGroup;
     let vehicleMarker, startMarker, endMarker, routeLine, autoGpsLine;
     let planePathMarkers = [], clusterRegistry = [], lastPlaneSig = "", activeClusterIdx = null, activeAlarmKey = null, activeAlarmMeters = 250;
-    let lastFrame = performance.now(), audioCtx = null, alarmTimer = null, ringingAlarmKey = null;
+    let lastFrame = performance.now(), lastFrameDt = 0.016, audioCtx = null, alarmTimer = null, ringingAlarmKey = null;
     const roadNodes = new Map();
     let graphLoaded = false, currentMode = "manual", startPos = [...START_POS], endPos = null;
     let curNodeId = null, nextNodeId = null, prevNodeId = null, segProgress = 0, speedKmh = 30, isMoving = false, awaitingTurnArrow = false;
@@ -431,16 +431,52 @@
     }
     function nearestPointOnRoute(r, target) { let bestPt = r.coords[0], bestDist = Infinity; r.coords.forEach(p => { const d = distM(target, p); if (d < bestDist) { bestDist = d; bestPt = p; } }); return { pt: bestPt, dist: bestDist }; }
 
+    function applyRtdbSampleToRoute(r, item, nowMs) {
+      const lat = Number(item.lat), lng = Number(item.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+      const ts = Number(item.ts || nowMs);
+      if (ts < Number(r.gpsUpdatedAt || 0)) return false;
+
+      const prevLat = Number(r.liveLat), prevLng = Number(r.liveLng), prevTs = Number(r.gpsUpdatedAt || 0);
+      const dtSec = (ts - prevTs) / 1000;
+      if (Number.isFinite(prevLat) && Number.isFinite(prevLng) && prevTs > 0 && dtSec >= 0.25 && dtSec <= 10) {
+        const dMeters = distM([prevLat, prevLng], [lat, lng]);
+        if (dMeters > 1 && dMeters < 250) {
+          const rawVx = (lat - prevLat) / dtSec;
+          const rawVy = (lng - prevLng) / dtSec;
+          r.vxLat = (r.vxLat || 0) * 0.4 + rawVx * 0.6;
+          r.vyLng = (r.vyLng || 0) * 0.4 + rawVy * 0.6;
+        }
+      }
+
+      r.liveLat = lat;
+      r.liveLng = lng;
+      r.gpsHeading = Number.isFinite(Number(item.heading)) ? Number(item.heading) : 0;
+      r.gpsAccuracy = Number.isFinite(Number(item.accuracy)) ? Number(item.accuracy) : 5;
+      r.gpsUpdatedAt = ts;
+      if (Number.isFinite(Number(item.traveled))) r.traveled = Number(item.traveled);
+      if (Number(item.dir) === -1 || Number(item.dir) === 1) r.dir = Number(item.dir);
+      if (["approaching", "scheduled", "finished"].includes(item.statusMode)) r.statusMode = item.statusMode;
+      return true;
+    }
+
     function getEffectiveRoutePosition(r, nowMs = Date.now()) {
       const gpsUpdatedAt = Number(r.gpsUpdatedAt || 0);
       const hasLiveGps = Number.isFinite(Number(r.liveLat)) && Number.isFinite(Number(r.liveLng)) && gpsUpdatedAt > 0 && (nowMs - gpsUpdatedAt) <= LIVE_GPS_MAX_AGE_MS;
       if (hasLiveGps) {
-        const ageSec = Math.max(0, Math.round((nowMs - gpsUpdatedAt) / 1000));
-        return {
-          pos: [Number(r.liveLat), Number(r.liveLng)],
-          source: "gps",
-          ageSec
-        };
+        const ageMs = Math.max(0, nowMs - gpsUpdatedAt);
+        const ageSec = Math.round(ageMs / 1000);
+        let lat = Number(r.liveLat), lng = Number(r.liveLng);
+        // Gentle velocity glide up to 2.5s when approaching to avoid stop-and-go pauses
+        if (r.statusMode === "approaching" && ageMs <= 2500) {
+          const glideSec = ageMs / 1000;
+          const vx = Number(r.vxLat) || 0, vy = Number(r.vyLng) || 0;
+          if (Math.abs(vx) > 0 || Math.abs(vy) > 0) {
+            lat += vx * glideSec * 0.85;
+            lng += vy * glideSec * 0.85;
+          }
+        }
+        return { pos: [lat, lng], source: "gps", ageSec };
       }
       const baseTraveled = Number(r.traveled) || 0;
       let projected = baseTraveled;
@@ -528,21 +564,10 @@
         let changed = false;
         Object.keys(liveMap).forEach((routeId) => {
           const item = liveMap[routeId];
-          if (!item || !Number.isFinite(Number(item.lat)) || !Number.isFinite(Number(item.lng))) return;
+          if (!item) return;
           const r = state.routes.find(x => x.id === routeId);
           if (!r) return;
-          const ts = Number(item.ts || now);
-          if (ts >= Number(r.gpsUpdatedAt || 0)) {
-            r.liveLat = Number(item.lat);
-            r.liveLng = Number(item.lng);
-            r.gpsHeading = Number.isFinite(Number(item.heading)) ? Number(item.heading) : 0;
-            r.gpsAccuracy = Number.isFinite(Number(item.accuracy)) ? Number(item.accuracy) : 5;
-            r.gpsUpdatedAt = ts;
-            if (Number.isFinite(Number(item.traveled))) r.traveled = Number(item.traveled);
-            if (Number(item.dir) === -1 || Number(item.dir) === 1) r.dir = Number(item.dir);
-            if (["approaching", "scheduled", "finished"].includes(item.statusMode)) r.statusMode = item.statusMode;
-            changed = true;
-          }
+          if (applyRtdbSampleToRoute(r, item, now)) changed = true;
         });
         if (changed) {
           syncVendorMarkerToActiveRoute();
@@ -580,16 +605,11 @@
         if (rtdbEnabled && rtdb) {
           const rtSnap = await rtdb.ref("live").get();
           const liveMap = rtSnap.val() || {};
+          const now = Date.now();
           Object.keys(liveMap).forEach((routeId) => {
             const item = liveMap[routeId];
             const r = state.routes.find(x => x.id === routeId);
-            if (r && item && Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lng))) {
-              r.liveLat = Number(item.lat); r.liveLng = Number(item.lng);
-              r.gpsHeading = Number(item.heading || 0);
-              r.gpsUpdatedAt = Number(item.ts || Date.now());
-              if (Number.isFinite(Number(item.traveled))) r.traveled = Number(item.traveled);
-              if (["approaching", "scheduled", "finished"].includes(item.statusMode)) r.statusMode = item.statusMode;
-            }
+            if (r && item) applyRtdbSampleToRoute(r, item, now);
           });
         }
         updateSyncBadge();
@@ -665,6 +685,8 @@
           liveLng: keepLiveFromRtdb ? prev.liveLng : incoming.liveLng,
           gpsHeading: keepLiveFromRtdb ? prev.gpsHeading : incoming.gpsHeading,
           gpsUpdatedAt: keepLiveFromRtdb ? prev.gpsUpdatedAt : incoming.gpsUpdatedAt,
+          vxLat: prev?.vxLat || 0,
+          vyLng: prev?.vyLng || 0,
           statusMode: keepLocalDepart ? prev.statusMode : (keepLiveFromRtdb ? prev.statusMode : incoming.statusMode),
           traveled: keepLocalDepart ? Math.max(Number(prev.traveled || 0), Number(incoming.traveled || 0)) : (keepLiveFromRtdb ? prev.traveled : incoming.traveled),
           dir: keepLocalDepart ? prev.dir : incoming.dir,
@@ -818,7 +840,7 @@
         const eff = getEffectiveRoutePosition(r, nowMs);
         const prevSmooth = smoothPositions.get(r.id)?.pos || eff.pos;
         const jumpM = distM(prevSmooth, eff.pos);
-        const alpha = jumpM > 200 ? 1 : 0.22;
+        const alpha = jumpM > 200 ? 1 : (1 - Math.exp(-7.5 * Math.max(0.008, lastFrameDt)));
         const vanPos = [
           prevSmooth[0] + (eff.pos[0] - prevSmooth[0]) * alpha,
           prevSmooth[1] + (eff.pos[1] - prevSmooth[1]) * alpha
@@ -980,6 +1002,7 @@
       r.traveled = 0; r.dir = 1; r.prevDistToDot = null;
       r.departedAt = now; r.updatedAt = now;
       r.liveLat = startPt[0]; r.liveLng = startPt[1];
+      r.vxLat = 0; r.vyLng = 0;
       r.gpsHeading = heading; r.gpsAccuracy = 5; r.gpsUpdatedAt = now;
 
       hasStartedDriving = true; vehicleColorMode = "live"; state.running = true;
@@ -1106,7 +1129,7 @@
     }
 
     function loop(now) {
-      const dt = Math.min(0.25,(now-lastFrame)/1000); lastFrame = now;
+      const dt = Math.min(0.25,(now-lastFrame)/1000); lastFrame = now; lastFrameDt = dt;
       if (state.running) {
         if (state.role === "vendor") {
           for (const r of state.routes) {
