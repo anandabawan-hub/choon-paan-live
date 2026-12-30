@@ -85,11 +85,23 @@
       background: rgba(15,23,42,0.9); color: #fff; font-size: 15px; font-weight: 800; cursor: pointer;
     }
 
-    .sync-pill {
+    .telemetry-stack {
       position: fixed; top: 58px; left: 12px; z-index: 620;
-      padding: 4px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 900;
-      background: rgba(15,23,42,0.86); color: #fde047; pointer-events: none;
+      display: flex; flex-direction: column; gap: 4px; pointer-events: none;
+      max-width: calc(100vw - 24px);
     }
+    .sync-pill {
+      padding: 4px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 900;
+      background: rgba(15,23,42,0.86); color: #fde047; width: fit-content;
+    }
+    .diag-pill {
+      padding: 4px 10px; border-radius: 999px; font-size: 10px; font-weight: 900;
+      font-family: ui-monospace, Consolas, monospace;
+      background: rgba(15,23,42,0.88); color: #86efac; border: 1px solid rgba(134,239,172,0.35);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .diag-pill.warn { color: #fde047; border-color: rgba(250,204,21,0.7); }
+    .diag-pill.alert { color: #fca5a5; border-color: rgba(248,113,113,0.85); }
 
     .me-wrap { position: relative; width: 22px; height: 22px; }
     .me-core { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #2563eb; border: 2px solid #fff; }
@@ -207,7 +219,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v2.5-rtdb-reuse</span>
+      <span class="welcome-ver">v2.6-rtdb-direct</span>
       <p class="welcome-sub">Hybrid RTDB Live + Firestore Routes · භූමිකාව තෝරන්න</p>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">
@@ -223,7 +235,10 @@
   </div>
 
   <div id="map"></div>
-  <div class="sync-pill" id="syncPill">Sync: Connecting...</div>
+  <div class="telemetry-stack">
+    <div class="sync-pill" id="syncPill">Sync: Connecting...</div>
+    <div class="diag-pill" id="diagPill">DIAG: waiting for RTDB...</div>
+  </div>
 
   <div class="hud-top">
     <div class="hud-group" id="customerHudGroup">
@@ -383,7 +398,7 @@
 
     const SIMULATOR_ENABLED = true;
     const LIVE_GPS_MAX_AGE_MS = 20000;
-    const RTDB_WRITE_MIN_INTERVAL_MS = 1500;
+    const RTDB_WRITE_MIN_INTERVAL_MS = 600;
 
     let fsDb = null, rtdb = null, fsEnabled = false, rtdbEnabled = false;
     let isSavingRoute = false, lastCloudWriteMs = 0, lastRtdbWriteMs = 0, totalDocsCount = 0;
@@ -400,14 +415,39 @@
     let currentHeadingDeg = 0, hasStartedDriving = false, vehicleColorMode = "draft", gpsWatchId = null, autoRecording = false, autoTrail = [];
     let activeRouteId = null;
 
-    // Marker reuse maps (prevents stop-and-go flicker on every frame)
-    const smoothPositions = new Map();
+    // Marker reuse & glide state
+    const glideStateMap = new Map(); // routeId -> { pos: [lat,lng], target: [lat,lng], speedMps, source, ageSec, lastJumpM, lastGapSec, lastWarn }
     const vanMarkersMap = new Map();
     const noteMarkersMap = new Map();
     const tetherLinesMap = new Map();
     const routeLinesMap = new Map();
     const clusterMarkersMap = new Map();
     let lastCustomerMetaSig = "";
+    let diagStickyUntil = 0;
+    let diagStickyText = "";
+    let diagStickySeverity = "ok";
+
+    function setDiagAlert(text, severity = "warn", holdMs = 3500) {
+      diagStickyText = text;
+      diagStickySeverity = severity;
+      diagStickyUntil = Date.now() + holdMs;
+      updateDiagPill();
+    }
+
+    function updateDiagPill(liveSummary = "") {
+      const el = document.getElementById("diagPill");
+      if (!el) return;
+      const now = Date.now();
+      if (now < diagStickyUntil && diagStickyText) {
+        el.textContent = diagStickyText;
+        el.className = `diag-pill ${diagStickySeverity}`;
+        return;
+      }
+      if (liveSummary) {
+        el.textContent = liveSummary;
+        el.className = "diag-pill";
+      }
+    }
 
     function openWelcomeScreen() { document.getElementById("menuDrawer").classList.add("hidden"); document.getElementById("welcomeScreen").classList.remove("hidden"); }
     function enterFromWelcome(role) { document.getElementById("welcomeScreen").classList.add("hidden"); setRole(role); }
@@ -443,7 +483,12 @@
       const lat = Number(item.lat), lng = Number(item.lng);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
       const ts = Number(item.ts || nowMs);
-      if (ts < Number(r.gpsUpdatedAt || 0)) return false;
+      const prevTs = Number(r.gpsUpdatedAt || 0);
+      if (prevTs > 0 && ts < prevTs) return false;
+
+      const prevLat = Number(r.liveLat), prevLng = Number(r.liveLng);
+      const gapSec = prevTs > 0 ? Math.max(0, (ts - prevTs) / 1000) : 0;
+      const packetJumpM = (Number.isFinite(prevLat) && Number.isFinite(prevLng)) ? distM([prevLat, prevLng], [lat, lng]) : 0;
 
       if (Number.isFinite(Number(item.traveled))) r.traveled = Number(item.traveled);
       if (Number(item.dir) === -1 || Number(item.dir) === 1) r.dir = Number(item.dir);
@@ -455,34 +500,29 @@
       r.gpsHeading = Number.isFinite(Number(item.heading)) ? Number(item.heading) : 0;
       r.gpsAccuracy = Number.isFinite(Number(item.accuracy)) ? Number(item.accuracy) : 5;
       r.gpsUpdatedAt = ts;
+
+      const g = glideStateMap.get(r.id) || { pos: [lat, lng], target: [lat, lng], speedMps: (r.speedKmh || 35) * 1000 / 3600, source: "gps", ageSec: 0 };
+      g.target = [lat, lng];
+      g.speedMps = (Number(r.speedKmh) || 35) * 1000 / 3600;
+      g.lastJumpM = Math.round(packetJumpM);
+      g.lastGapSec = Number(gapSec.toFixed(1));
+      glideStateMap.set(r.id, g);
+
+      if (gapSec > 2.5 && prevTs > 0) {
+        setDiagAlert(`DIAG: GAP ${gapSec.toFixed(1)}s · Δ${Math.round(packetJumpM)}m (${r.routeName || r.id})`, "warn", 3500);
+      } else if (packetJumpM > 80 && prevTs > 0) {
+        setDiagAlert(`DIAG: JMP +${Math.round(packetJumpM)}m · gap ${gapSec.toFixed(1)}s (${r.routeName || r.id})`, "alert", 4500);
+      }
       return true;
     }
 
+    // Pure RTDB/SIM target without routePt blending
     function getEffectiveRoutePosition(r, nowMs = Date.now()) {
       const gpsUpdatedAt = Number(r.gpsUpdatedAt || 0);
       const hasLiveGps = Number.isFinite(Number(r.liveLat)) && Number.isFinite(Number(r.liveLng)) && gpsUpdatedAt > 0 && (nowMs - gpsUpdatedAt) <= LIVE_GPS_MAX_AGE_MS;
       if (hasLiveGps) {
         const ageMs = Math.max(0, nowMs - gpsUpdatedAt);
         const ageSec = Math.round(ageMs / 1000);
-        // Route-based glide when approaching so it never jumps off-road or stalls between RTDB packets
-        if (r.statusMode === "approaching" && r.coords && r.coords.length >= 2 && r.totalDist > 0 && ageMs <= 3500) {
-          const speedMps = (Number(r.speedKmh) || 35) * 1000 / 3600;
-          const span = r.totalDist * 2;
-          const base = Number(r.traveled) || 0;
-          const proj = (base + (r.dir || 1) * speedMps * (ageMs / 1000)) % span;
-          const norm = proj < 0 ? proj + span : proj;
-          const distOnRoute = norm <= r.totalDist ? norm : span - norm;
-          const routePt = posAtDistance(r, distOnRoute);
-          const blend = Math.min(0.65, ageMs / 2500);
-          return {
-            pos: [
-              Number(r.liveLat) + (routePt[0] - Number(r.liveLat)) * blend,
-              Number(r.liveLng) + (routePt[1] - Number(r.liveLng)) * blend
-            ],
-            source: "gps",
-            ageSec
-          };
-        }
         return { pos: [Number(r.liveLat), Number(r.liveLng)], source: "gps", ageSec };
       }
       const baseTraveled = Number(r.traveled) || 0;
@@ -844,6 +884,33 @@
       }
     }
 
+    function stepGlidePos(routeId, targetPos, speedMps, dt) {
+      let g = glideStateMap.get(routeId);
+      if (!g) {
+        g = { pos: [...targetPos], target: [...targetPos], speedMps, lastJumpM: 0, lastGapSec: 0 };
+        glideStateMap.set(routeId, g);
+        return [...targetPos];
+      }
+      g.target = [...targetPos];
+      g.speedMps = speedMps || g.speedMps || 9.7;
+      const d = distM(g.pos, g.target);
+      if (d > 250) {
+        g.pos = [...g.target];
+        setDiagAlert(`DIAG: SNAP ${Math.round(d)}m`, "alert", 4000);
+        return [...g.pos];
+      }
+      if (d < 0.3) return [...g.pos];
+      // Constant-speed glide toward RTDB target (slightly faster than speedMps so it catches up smoothly)
+      const catchupMps = Math.max(g.speedMps * 1.35, d * 2.2);
+      const step = Math.min(d, catchupMps * Math.max(0.008, dt));
+      const t = step / d;
+      g.pos = [
+        g.pos[0] + (g.target[0] - g.pos[0]) * t,
+        g.pos[1] + (g.target[1] - g.pos[1]) * t
+      ];
+      return [...g.pos];
+    }
+
     function refreshCustomer(rebuildCards = false) {
       if (state.role !== "customer") return;
       const nowMs = Date.now(), originPt = getOriginPt(), rangeM = RANGE_STEPS[state.rangeIdx];
@@ -860,16 +927,20 @@
       if (needMetaRebuild) lastCustomerMetaSig = metaSig;
 
       const clusters = [], cardItems = [], planeParts = [];
+      let diagSummary = "";
+
       for (const r of state.routes) {
         const eff = getEffectiveRoutePosition(r, nowMs);
-        const prevSmooth = smoothPositions.get(r.id)?.pos || eff.pos;
-        const jumpM = distM(prevSmooth, eff.pos);
-        const alpha = jumpM > 250 ? 1 : (1 - Math.exp(-12 * Math.max(0.008, lastFrameDt)));
-        const vanPos = [
-          prevSmooth[0] + (eff.pos[0] - prevSmooth[0]) * alpha,
-          prevSmooth[1] + (eff.pos[1] - prevSmooth[1]) * alpha
-        ];
-        smoothPositions.set(r.id, { pos: vanPos, source: eff.source, ageSec: eff.ageSec });
+        const speedMps = (Number(r.speedKmh) || 35) * 1000 / 3600;
+        const vanPos = r.statusMode === "approaching"
+          ? stepGlidePos(r.id, eff.pos, speedMps, lastFrameDt)
+          : eff.pos;
+
+        const g = glideStateMap.get(r.id);
+        if (r.statusMode === "approaching" && !diagSummary) {
+          const lagM = Math.round(distM(vanPos, eff.pos));
+          diagSummary = `DIAG: ${r.routeName || r.name} · ${eff.source.toUpperCase()} age ${eff.ageSec}s · gap ${g?.lastGapSec ?? 0}s · pktΔ ${g?.lastJumpM ?? 0}m · lag ${lagM}m`;
+        }
 
         const nearest = nearestPointOnRoute(r, originPt);
         const isFin = r.statusMode === "finished", isSch = r.statusMode === "scheduled", isApp = r.statusMode === "approaching";
@@ -927,11 +998,13 @@
         const inRange = nearest.dist <= rangeM;
         if (inRange) planeParts.push({ r, nearest, color });
         if (inRange || isApp || isSch || isFin) {
-          let sign = ""; if (isApp && r.prevDistToDot !== null && distToDot > r.prevDistToDot + 3) sign = "+";
+          let sign = ""; if (isApp && r.prevDistToDot !== null && distToDot > r.prevDistToDot + 8) sign = "+";
           r.prevDistToDot = distToDot;
           cardItems.push({ r, isFin, isSch, isApp, eff, clockText: isFin ? `හෙට ${r.selectedTime}` : (isSch ? `අද ${r.selectedTime}` : fmtClock(distToDot/((r.speedKmh||35)*1000/3600), sign)), subText: isFin ? fmtDist(nearest.dist) : `${sign}${distToDot}m · ${eff.source.toUpperCase()} ${eff.ageSec}s` });
         }
       }
+
+      if (diagSummary) updateDiagPill(diagSummary);
 
       clusterRegistry = clusters;
       if (needMetaRebuild) {
@@ -1071,6 +1144,7 @@
       r.departedAt = now; r.updatedAt = now;
       r.liveLat = startPt[0]; r.liveLng = startPt[1];
       r.gpsHeading = heading; r.gpsAccuracy = 5; r.gpsUpdatedAt = now;
+      glideStateMap.set(r.id, { pos: [...startPt], target: [...startPt], speedMps: (r.speedKmh || 35) * 1000 / 3600, lastJumpM: 0, lastGapSec: 0 });
 
       hasStartedDriving = true; vehicleColorMode = "live"; state.running = true;
       document.getElementById("runBtn").textContent = "▶ Live";
@@ -1180,7 +1254,7 @@
       document.getElementById("menuDrawer").classList.add("hidden");
       if (!confirm("Local, RTDB සහ Firestore වල තියෙන සියලුම පාරවල් මකන්නද?")) return;
       const oldIds = state.routes.map(r => r.id);
-      state.routes = []; smoothPositions.clear(); clearCustomerReuseLayers(); manualSegments = []; unmappedLayerGroup.clearLayers();
+      state.routes = []; glideStateMap.clear(); clearCustomerReuseLayers(); manualSegments = []; unmappedLayerGroup.clearLayers();
       localStorage.removeItem(STORAGE_KEY);
       if (rtdbEnabled && rtdb) { try { await rtdb.ref("live").remove(); } catch {} }
       if (fsEnabled && fsDb) {
