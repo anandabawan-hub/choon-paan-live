@@ -103,7 +103,6 @@
     .diag-pill.warn { color: #fde047; border-color: rgba(250,204,21,0.7); }
     .diag-pill.alert { color: #fca5a5; border-color: rgba(248,113,113,0.85); }
 
-    /* Step 1 Pop Toast */
     .ui-toast {
       position: fixed; left: 50%; bottom: 172px; transform: translateX(-50%);
       z-index: 920; max-width: calc(100vw - 28px);
@@ -202,7 +201,10 @@
     .speed-box { display: inline-flex; align-items: center; gap: 6px; background: #e2e8f0; border-radius: 12px; padding: 4px 6px; font-size: 12px; font-weight: 900; }
     .speed-box button { width: 30px; height: 30px; border-radius: 9px; border: 0; background: #0f172a; color: #fff; font-size: 17px; font-weight: 900; cursor: pointer; }
 
+    /* Step 2: Compact, non-stretching buttons inside full-page */
     .full-page { position: fixed; inset: 0; z-index: 1210; background: #0f172a; color: #fff; display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow-y: auto; }
+    .full-page .ctrl-btn { flex: 0 0 auto; min-height: 48px; border-radius: 14px; padding: 12px 16px; font-size: 13.5px; }
+    .full-page textarea { width: 100%; border-radius: 14px; border: 1.5px solid #334155; background: #1e293b; color: #fff; padding: 11px 12px; font-size: 13px; font-family: inherit; resize: none; }
     .page-header { display: flex; justify-content: space-between; align-items: center; }
     .page-card { background: #1e293b; border: 1.5px solid #334155; border-radius: 16px; padding: 14px; display: grid; gap: 6px; cursor: pointer; }
     .page-card.active { border-color: #facc15; }
@@ -234,7 +236,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v2.7-eta-smooth</span>
+      <span class="welcome-ver">v2.9-top-switches</span>
       <p class="welcome-sub">Hybrid RTDB Live + Firestore Routes · භූමිකාව තෝරන්න</p>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">
@@ -334,7 +336,7 @@
   </div>
   <div class="full-page hidden" id="routeStartPage">
     <div class="page-header"><strong id="startPageTitle" style="font-size:17px">පාර</strong><button class="ctrl-btn" style="flex:0 0 auto;padding:8px 14px;background:#334155" onclick="openRoutesPage()">← පාරවල්</button></div>
-    <button class="ctrl-btn stop" style="padding:14px;font-size:14px" onclick="departNowRed()">🔴 මේ දැන්ම පිටත් වෙනවා</button>
+    <button class="ctrl-btn stop" onclick="departNowRed()">🔴 මේ දැන්ම පිටත් වෙනවා</button>
     <div style="font-size:13px;font-weight:900;color:#fde047;margin-top:6px">Time Table (තෝරන්න)</div>
     <div id="startPageTimings" style="display:grid;gap:8px"></div>
     <textarea id="pageNoteInput" rows="2" placeholder="Note (කස්ටමර්ස්ලට පෙන්වන පණිවිඩය)"></textarea>
@@ -431,7 +433,6 @@
     let currentHeadingDeg = 0, hasStartedDriving = false, vehicleColorMode = "draft", gpsWatchId = null, autoRecording = false, autoTrail = [];
     let activeRouteId = null;
 
-    // Marker reuse, glide & ETA smoothing state
     const glideStateMap = new Map();
     const etaSmoothMap = new Map();
     const vanMarkersMap = new Map();
@@ -537,7 +538,7 @@
       g.lastGapSec = Number(gapSec.toFixed(1));
       glideStateMap.set(r.id, g);
 
-      if (gapSec > 2.5 && prevTs > 0) {
+      if (gapSec > 2.5 && prevTs > 0 && packetJumpM > 15) {
         setDiagAlert(`DIAG: GAP ${gapSec.toFixed(1)}s · Δ${Math.round(packetJumpM)}m (${r.routeName || r.id})`, "warn", 3500);
       } else if (packetJumpM > 80 && prevTs > 0) {
         setDiagAlert(`DIAG: JMP +${Math.round(packetJumpM)}m · gap ${gapSec.toFixed(1)}s (${r.routeName || r.id})`, "alert", 4500);
