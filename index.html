@@ -103,6 +103,21 @@
     .diag-pill.warn { color: #fde047; border-color: rgba(250,204,21,0.7); }
     .diag-pill.alert { color: #fca5a5; border-color: rgba(248,113,113,0.85); }
 
+    /* Step 1 Pop Toast */
+    .ui-toast {
+      position: fixed; left: 50%; bottom: 172px; transform: translateX(-50%);
+      z-index: 920; max-width: calc(100vw - 28px);
+      padding: 8px 14px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.94); color: #fff;
+      border: 1.5px solid rgba(250, 204, 21, 0.75);
+      font-size: 11.5px; font-weight: 800; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis;
+      box-shadow: 0 10px 24px rgba(15,23,42,0.35);
+      pointer-events: none;
+    }
+    .ui-toast.warn { color: #fef08a; border-color: #facc15; }
+    .ui-toast.alert { background: #991b1b; color: #fff; border-color: #fca5a5; }
+
     .me-wrap { position: relative; width: 22px; height: 22px; }
     .me-core { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #2563eb; border: 2px solid #fff; }
     .me-ring { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 2px solid #2563eb; opacity: 0; animation: pulse 2.2s infinite ease-out; }
@@ -276,6 +291,7 @@
   </div>
 
   <button class="gmaps-fab" id="gmapsFab" title="Center Live Location" onclick="centerMe()">📍</button>
+  <div class="ui-toast hidden" id="uiToast"></div>
 
   <div class="bottom-dock" id="bottomDock">
     <div class="dock-col empty" id="colWrapApproaching"><div class="group-title approaching">දැන් එනවා</div><div class="dock-scroll" id="colApproaching"></div></div>
@@ -427,12 +443,24 @@
     let diagStickyUntil = 0;
     let diagStickyText = "";
     let diagStickySeverity = "ok";
+    let uiToastTimer = null;
+
+    function showUiToast(text, severity = "info", holdMs = 2600) {
+      const el = document.getElementById("uiToast");
+      if (!el) return;
+      el.textContent = text;
+      el.className = `ui-toast ${severity === "warn" ? "warn" : (severity === "alert" ? "alert" : "")}`;
+      el.classList.remove("hidden");
+      clearTimeout(uiToastTimer);
+      uiToastTimer = setTimeout(() => el.classList.add("hidden"), holdMs);
+    }
 
     function setDiagAlert(text, severity = "warn", holdMs = 3500) {
       diagStickyText = text;
       diagStickySeverity = severity;
       diagStickyUntil = Date.now() + holdMs;
       updateDiagPill();
+      showUiToast(text, severity, Math.min(holdMs, 3200));
     }
 
     function updateDiagPill(liveSummary = "") {
@@ -644,7 +672,7 @@
 
     async function forcePullCloudNow() {
       document.getElementById("menuDrawer").classList.add("hidden");
-      if (!fsEnabled || !fsDb) { alert("Firestore සම්බන්ධ වී නැත."); return; }
+      if (!fsEnabled || !fsDb) { showUiToast("Firestore සම්බන්ධ වී නැත.", "warn"); return; }
       try {
         const snap = await fsDb.collection("choonpaan_routes").get();
         totalDocsCount = snap.size;
@@ -661,10 +689,10 @@
         }
         updateSyncBadge();
         refreshCustomer(true);
-        alert(`Sync සාර්ථකයි: ${state.routes.length} routes (Docs: ${totalDocsCount})`);
+        showUiToast(`Sync OK: ${state.routes.length} routes`, "info");
       } catch (err) {
         document.getElementById("syncPill").textContent = "Sync: Rules/Offline Fallback";
-        alert("Firestore read error: " + (err?.code || err?.message || err));
+        showUiToast("Firestore read error: " + (err?.code || err?.message || err), "alert", 3500);
       }
     }
 
@@ -676,7 +704,7 @@
       if (!force && now - lastCloudWriteMs < 15000) return;
       lastCloudWriteMs = now;
       try { await fsDb.collection("choonpaan_routes").doc(compact.id).set(compact, { merge: true }); updateSyncBadge(); }
-      catch (err) { document.getElementById("syncPill").textContent = "Sync: Rules/Offline Fallback"; alert("Firestore write error: " + (err?.code || err?.message || err)); }
+      catch (err) { document.getElementById("syncPill").textContent = "Sync: Rules/Offline Fallback"; showUiToast("Firestore write error: " + (err?.code || err?.message || err), "alert", 3500); }
     }
 
     async function publishLiveGpsToCloud(routeItem, coordsPt, headingDeg, accuracyM, force = false) {
@@ -1051,8 +1079,8 @@
     function openClusterModal(idx) { activeClusterIdx = idx; const c = clusterRegistry[idx]; if (!c) return; document.getElementById("clusterBody").innerHTML = c.items.map(({ r, nearest }) => `<div class="van-detail-card"><strong>🍞 ${r.bakery}</strong><div>රියදුරු: ${r.name} · 📞 ${r.phone}</div><div>ආසන්නම දුර: <b>${fmtDist(nearest.dist)}</b></div>${(r.slots||[]).map(s=>`<div class="slot-alarm-row"><b>${s}</b><button class="set-alarm-btn" onclick="openSlotAlarmModal('${r.id}','${s}')">🔔 සෙට් එලාම්</button></div>`).join("")}</div>`).join(""); document.getElementById("clusterModal").classList.remove("hidden"); }
     function openSlotAlarmModal(routeId, slotTime) { const r = state.routes.find(x => x.id === routeId); if (!r) return; ensureAudioCtx(); activeAlarmKey = `${routeId}::${slotTime}`; const ex = state.alarms[activeAlarmKey]; activeAlarmMeters = ex ? ex.meters : 250; document.getElementById("alTitle").textContent = `${r.bakery} (${slotTime})`; document.getElementById("alMetaSummary").innerHTML = `<div>රියදුරු: <b>${r.name}</b></div>`; document.getElementById("alMetersVal").textContent = fmtDist(activeAlarmMeters); document.getElementById("removeAlarmBtn").classList.toggle("hidden", !ex); document.getElementById("alarmModal").classList.remove("hidden"); }
     function stepAlarmMeters(d) { activeAlarmMeters = Math.max(50, Math.min(5000, activeAlarmMeters + d)); document.getElementById("alMetersVal").textContent = fmtDist(activeAlarmMeters); }
-    function saveSlotAlarm() { if (!activeAlarmKey) return; const [routeId, slotTime] = activeAlarmKey.split("::"); state.alarms[activeAlarmKey] = { routeId, slotTime, meters: activeAlarmMeters, tone: document.getElementById("alTone").value, fired: false }; document.getElementById("alarmModal").classList.add("hidden"); refreshCustomer(true); }
-    function removeSlotAlarm() { if (activeAlarmKey && state.alarms[activeAlarmKey]) delete state.alarms[activeAlarmKey]; document.getElementById("alarmModal").classList.add("hidden"); refreshCustomer(true); }
+    function saveSlotAlarm() { if (!activeAlarmKey) return; const [routeId, slotTime] = activeAlarmKey.split("::"); state.alarms[activeAlarmKey] = { routeId, slotTime, meters: activeAlarmMeters, tone: document.getElementById("alTone").value, fired: false }; document.getElementById("alarmModal").classList.add("hidden"); refreshCustomer(true); showUiToast("🔔 Alarm Save වුණා", "info"); }
+    function removeSlotAlarm() { if (activeAlarmKey && state.alarms[activeAlarmKey]) delete state.alarms[activeAlarmKey]; document.getElementById("alarmModal").classList.add("hidden"); refreshCustomer(true); showUiToast("Alarm අයින් කළා", "warn"); }
 
     function makeVehicleIcon(deg) { const cls = vehicleColorMode === "draft" ? "" : vehicleColorMode; return L.divIcon({ className: "veh-host", html: `<div class="veh-wrap" style="transform:translate(-50%,-50%) rotate(${deg}deg)"><div class="veh-arrow"></div><div class="veh-body ${cls}" style="transform:rotate(${-deg}deg)">🚐</div></div>`, iconSize:[0,0], iconAnchor:[0,0] }); }
     function createVehicleMarker(latlng) {
@@ -1080,7 +1108,7 @@
     async function saveVendorRoute() {
       if (isSavingRoute) return;
       const coords = normalizeCoords(currentMode === "auto" ? autoTrail : manualTrail);
-      if (coords.length < 2) { alert("පාරේ ටික දුරක් ගොස් End Point ඔබන්න."); return; }
+      if (coords.length < 2) { showUiToast("පාරේ ටික දුරක් ගොස් End Point ඔබන්න.", "warn"); return; }
       isSavingRoute = true;
       const btn = document.getElementById("btnSaveRouteConfirm"); btn.disabled = true; btn.textContent = "Saving...";
       try {
@@ -1103,6 +1131,7 @@
         await writeRouteToCloud(r, true);
         closeModals();
         openRoutesPage();
+        showUiToast("💾 පාර සේවය වුණා", "info");
       } finally { isSavingRoute = false; btn.disabled = false; btn.textContent = "💾 සේවය කරන්න"; }
     }
 
@@ -1143,11 +1172,11 @@
         state.routes.find((x) => x.id === state.selectedId) ||
         state.routes[state.routes.length - 1];
 
-      if (!r) { alert("පළමුව පාරක් සේවය කරන්න."); return; }
+      if (!r) { showUiToast("පළමුව පාරක් සේවය කරන්න.", "warn"); return; }
 
       activeRouteId = r.id; state.selectedId = r.id;
       buildMetrics(r);
-      if (!r.coords || r.coords.length < 2 || !r.totalDist) { alert("මෙම පාරේ coordinates හමු නොවීය."); return; }
+      if (!r.coords || r.coords.length < 2 || !r.totalDist) { showUiToast("මෙම පාරේ coordinates හමු නොවීය.", "alert"); return; }
 
       const now = Date.now();
       const startPt = posAtDistance(r, 0);
@@ -1171,12 +1200,13 @@
 
       document.getElementById("manualStatus").textContent = `🔴 Live Depart: ${r.routeName || r.bakery} ගමන් කරමින්...`;
       closeFullPages(); refreshCustomer(true);
+      showUiToast(`🔴 ${r.routeName || r.bakery} පිටත් වුණා`, "info");
 
       await writeRouteToCloud(r, true);
       await publishLiveGpsToCloud(r, startPt, heading, 5, true);
     }
 
-    async function savePageNote() { const r = state.routes.find(x=>x.id===activeRouteId); if (!r) return; r.note = document.getElementById("pageNoteInput").value.trim(); await writeRouteToCloud(r, true); refreshCustomer(true); alert("Note සේවය විය!"); }
+    async function savePageNote() { const r = state.routes.find(x=>x.id===activeRouteId); if (!r) return; r.note = document.getElementById("pageNoteInput").value.trim(); await writeRouteToCloud(r, true); refreshCustomer(true); showUiToast("📝 Note සේවය වුණා", "info"); }
 
     async function fetchOverpassWithFallback(query) {
       for (const url of OVERPASS_ENDPOINTS) {
@@ -1280,9 +1310,10 @@
           snap.docs.forEach(d => batch.delete(d.ref));
           oldIds.forEach(id => batch.delete(fsDb.collection("choonpaan_routes").doc(id)));
           await batch.commit(); totalDocsCount = 0; updateSyncBadge();
-        } catch (err) { alert("Firestore delete error: " + (err?.code || err?.message || err)); }
+        } catch (err) { showUiToast("Firestore delete error: " + (err?.code || err?.message || err), "alert", 3500); }
       }
       refreshCustomer(true);
+      showUiToast("🗑️ පාරවල් මකා දැමුණා", "warn");
     }
 
     function loop(now) {
