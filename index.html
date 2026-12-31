@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.5 Clean State</title>
+  <title>ChoonPaan Radar — v4.6 Slim Planes</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -188,22 +188,30 @@
     .bell-btn.scheduled-blue { background: #2563eb; }
     .bell-btn.finished-grey { background: #64748b; }
 
-    /* Crisp dashed tether & airplane path */
+    /* Dashed tether & slim SVG airplane path with white outline (no ball behind distance text) */
     .flow-dash { stroke-dasharray: 8, 8; animation: flowMove 0.9s linear infinite; }
     @keyframes flowMove { to { stroke-dashoffset: -16; } }
 
-    .plane-seg-icon {
-      display: grid; place-items: center;
-      font-size: 14px; font-weight: 900; line-height: 1;
-      transform: translate(-50%, -50%);
-      filter: drop-shadow(0 0 1px #0f172a);
+    .plane-seg-svg {
+      display: block;
+      overflow: visible;
       pointer-events: none;
     }
     .plane-gap-label {
-      font-size: 11px; font-weight: 900; line-height: 1; white-space: nowrap;
+      font-size: 11px;
+      font-weight: 900;
+      line-height: 1;
+      white-space: nowrap;
       transform: translate(-50%, -50%);
-      background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important;
-      filter: drop-shadow(0 0 1px #0f172a);
+      background: transparent !important;
+      border: 0 !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+      text-shadow:
+        -1px 0 0 #ffffff,
+         1px 0 0 #ffffff,
+         0 -1px 0 #ffffff,
+         0  1px 0 #ffffff;
       pointer-events: none;
     }
 
@@ -246,7 +254,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.5-clean-state</span>
+      <span class="welcome-ver">v4.6-slim-planes</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -398,14 +406,14 @@
     };
     const STORAGE_KEY = "choonpaan_shared_routes_v7", START_POS = [7.2946, 80.4495];
     const RANGE_STEPS = [0, 500, 1000, 1500, 2000, 3000, 5000, 7500, 10000];
-    const LIVE_HEARTBEAT_MS = 45000; // Active live trip must have a recent RTDB/GPS heartbeat
+    const LIVE_HEARTBEAT_MS = 45000;
     const IDLE_GPS_MAX_AGE_MS = 25000, RELOCATE_RESET_METERS = 50;
 
     const STATUS_LINE_COLORS = {
-      approaching: "#dc2626", // රතු (Live)
-      scheduled: "#2563eb",   // නිල් (අද)
-      finished: "#64748b",    // අළු (හෙට)
-      idle: "#64748b"         // අළු (Standby)
+      approaching: "#dc2626",
+      scheduled: "#2563eb",
+      finished: "#64748b",
+      idle: "#64748b"
     };
 
     let fsDb = null, rtdb = null, fsEnabled = false, rtdbEnabled = false, totalDocsCount = 0;
@@ -496,7 +504,7 @@
       }
     }
 
-    /* Line & Airplane Path Helpers */
+    /* Line & Slim SVG Airplane Path Helpers */
     function getLineColorForStatus(statusMode) { return STATUS_LINE_COLORS[statusMode] || "#64748b"; }
     function clearPlanePaths() { planePathMarkers.forEach(m => map.removeLayer(m)); planePathMarkers = []; }
 
@@ -504,30 +512,52 @@
       if (!originPt || !dotPt || distMeters < 12) return;
       const color = getLineColorForStatus(statusMode);
       const rot = bearingDeg(originPt, dotPt) - 90;
-      const steps = 9, gap = new Set([4, 5]);
+      const steps = 9;
+      const gap = new Set([4, 5]);
+
+      const planeSvg = `
+        <svg class="plane-seg-svg" width="18" height="18" viewBox="0 0 24 24"
+             style="transform:translate(-50%,-50%) rotate(${rot}deg)">
+          <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"
+                fill="${color}"
+                stroke="#ffffff"
+                stroke-width="2.2"
+                stroke-linejoin="round"
+                stroke-linecap="round" />
+        </svg>
+      `;
+
       for (let i = 1; i < steps; i++) {
         if (gap.has(i)) continue;
         const t = i / steps;
-        const pt = [originPt[0] + (dotPt[0] - originPt[0]) * t, originPt[1] + (dotPt[1] - originPt[1]) * t];
+        const pt = [
+          originPt[0] + (dotPt[0] - originPt[0]) * t,
+          originPt[1] + (dotPt[1] - originPt[1]) * t
+        ];
         planePathMarkers.push(
           L.marker(pt, {
-            interactive: false, zIndexOffset: 420,
+            interactive: false,
+            zIndexOffset: 420,
             icon: L.divIcon({
               className: "plane-host",
-              html: `<div class="plane-seg-icon" style="color:${color};transform:translate(-50%,-50%) rotate(${rot}deg)">✈</div>`,
-              iconSize: [0, 0], iconAnchor: [0, 0]
+              html: planeSvg,
+              iconSize: [0, 0],
+              iconAnchor: [0, 0]
             })
           }).addTo(map)
         );
       }
+
       const mid = [(originPt[0] + dotPt[0]) / 2, (originPt[1] + dotPt[1]) / 2];
       planePathMarkers.push(
         L.marker(mid, {
-          interactive: false, zIndexOffset: 460,
+          interactive: false,
+          zIndexOffset: 460,
           icon: L.divIcon({
             className: "plane-host",
             html: `<div class="plane-gap-label" style="color:${color}">${fmtDist(distMeters)}</div>`,
-            iconSize: [0, 0], iconAnchor: [0, 0]
+            iconSize: [0, 0],
+            iconAnchor: [0, 0]
           })
         }).addTo(map)
       );
@@ -554,7 +584,6 @@
       }
     }
 
-    // Strict heartbeat check so stale Firestore records never falsely show red LIVE before Vendor opens
     function hasRecentLiveHeartbeat(r, nowMs) {
       if (!r || r.paused) return false;
       const hb = Number(r.liveHeartbeatAt || 0);
