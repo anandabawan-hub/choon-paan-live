@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.1 Clean UI</title>
+  <title>ChoonPaan Radar — v4.2 Compass & Lines</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -114,8 +114,8 @@
     .ctrl-btn { flex: 1; border: 0; border-radius: 10px; padding: 7px; font-size: 11px; font-weight: 900; cursor: pointer; background: #0f172a; color: #fff; }
     .ctrl-btn.go { background: #16a34a; } .ctrl-btn.amber { background: #d97706; }
 
-    /* Compact, Aligned Vehicle + Side Tag + Numbered AM/PM List */
-    .gps-wave-host, .schedule-badge-host, .van-marker-host, .cluster-marker-host, .veh-host, .flag-host, .note-host {
+    /* Markers */
+    .gps-wave-host, .schedule-badge-host, .van-marker-host, .cluster-marker-host, .veh-host, .flag-host, .plane-host {
       background: transparent; border: 0; overflow: visible !important;
     }
     .gps-wave-wrap { position: relative; width: 0; height: 0; pointer-events: none; }
@@ -127,16 +127,18 @@
     .gps-wave-ring:nth-child(2) { animation-delay: 0.7s; }
     .gps-wave-ring:nth-child(3) { animation-delay: 1.4s; }
     .gps-wave-wrap.no-waves .gps-wave-ring { display: none; }
-    .gps-heading-rot { position: absolute; left: 0; top: 0; transition: transform 0.25s ease-out; }
+    .gps-heading-rot { position: absolute; left: 0; top: 0; transition: transform 0.18s ease-out; }
     .gps-nose-arrow {
-      position: absolute; top: -27px; left: -7px;
-      width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent;
-      border-bottom: 12px solid var(--st-color, #64748b);
+      position: absolute; top: -29px; left: -8px;
+      width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent;
+      border-bottom: 13px solid var(--st-color, #64748b);
+      filter: drop-shadow(0 2px 2px rgba(0,0,0,0.35));
     }
     .gps-van-core {
       position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; border-radius: 50%;
       background: var(--st-color, #64748b); color: #fff; border: 2.5px solid #fff;
       display: grid; place-items: center; font-size: 17px; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+      transition: transform 0.18s ease-out;
     }
     @keyframes gpsWave { 0% { transform: scale(0.8); opacity: 0.9; } 100% { transform: scale(2.7); opacity: 0; } }
 
@@ -144,20 +146,20 @@
     .van-rings { position: absolute; left: 0; top: 0; pointer-events: none; }
     .van-rings .gps-wave-ring { width: 30px; height: 30px; margin: -15px 0 0 -15px; }
     .van-anchor.no-waves .van-rings { display: none; }
-    .van-rot { position: absolute; left: 0; top: 0; transition: transform 0.25s ease-out; }
+    .van-rot { position: absolute; left: 0; top: 0; transition: transform 0.18s ease-out; }
     .van-nose {
-      position: absolute; top: -25px; left: -6px;
-      width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent;
-      border-bottom: 10px solid var(--st-color, #64748b);
+      position: absolute; top: -27px; left: -7px;
+      width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent;
+      border-bottom: 11px solid var(--st-color, #64748b);
     }
     .van-core {
       position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; border-radius: 50%;
       background: var(--st-color, #64748b); color: #fff; border: 2.5px solid #fff;
       display: grid; place-items: center; font-size: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.28);
+      transition: transform 0.18s ease-out;
     }
-    /* Side status + compact numbered AM/PM stack */
     .van-side-box {
-      position: absolute; left: 22px; top: -18px;
+      position: absolute; left: 23px; top: -18px;
       background: rgba(15, 23, 42, 0.92); color: #fff;
       border: 1.5px solid var(--st-color, #cbd5e1); border-radius: 10px;
       padding: 3px 7px; font-size: 9.5px; font-weight: 800; line-height: 1.25;
@@ -171,7 +173,7 @@
     .van-times-list { margin-top: 2px; color: #fde047; font-size: 9px; font-weight: 800; }
 
     .schedule-rounds-badge {
-      position: absolute; left: 22px; top: -20px;
+      position: absolute; left: 23px; top: -20px;
       background: rgba(15,23,42,0.94); color: #fff; border: 1.5px solid #60a5fa;
       border-radius: 10px; padding: 4px 7px; font-size: 9.5px; font-weight: 800; white-space: nowrap;
     }
@@ -187,6 +189,20 @@
     .bell-btn.scheduled-blue { background: #2563eb; }
     .bell-btn.finished-grey { background: #64748b; }
 
+    .flow-dash { stroke-dasharray: 8, 8; animation: flowMove 0.9s linear infinite; }
+    @keyframes flowMove { to { stroke-dashoffset: -16; } }
+
+    .plane-seg-icon {
+      display: grid; place-items: center; font-size: 13px; font-weight: 900;
+      text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff;
+      pointer-events: none;
+    }
+    .plane-gap-label {
+      font-size: 10.5px; font-weight: 900; white-space: nowrap;
+      background: rgba(255,255,255,0.92); padding: 1px 6px; border-radius: 999px;
+      border: 1px solid rgba(15,23,42,0.2); pointer-events: none;
+    }
+
     .ui-toast {
       position: fixed; left: 50%; bottom: 185px; transform: translateX(-50%); z-index: 920;
       padding: 7px 13px; border-radius: 999px; background: rgba(15,23,42,0.95); color: #fff;
@@ -196,8 +212,6 @@
     .me-core { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #2563eb; border: 2px solid #fff; }
     .pin-wrap { position: relative; width: 24px; height: 24px; }
     .pin-core { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #f59e0b; border: 2px solid #0f172a; }
-    .plane-seg-icon { display: grid; place-items: center; font-size: 12px; text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff; }
-    .plane-gap-label { font-size: 10px; font-weight: 900; white-space: nowrap; text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff; }
     .gmaps-fab { position: fixed; right: 12px; bottom: 175px; z-index: 640; width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(15,23,42,0.2); background: #fff; display: grid; place-items: center; cursor: pointer; }
     .bottom-dock { position: fixed; left: 8px; right: 8px; bottom: 10px; z-index: 610; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; pointer-events: none; }
     .dock-col { min-width: 0; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
@@ -228,7 +242,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.1-clean-ui</span>
+      <span class="welcome-ver">v4.2-compass-and-lines</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -291,7 +305,6 @@
     </div>
   </div>
 
-  <!-- Vendor 4-Switch Control Dock -->
   <div class="vendor-dock hidden" id="vendorDock">
     <div class="vendor-3-grid">
       <div class="switch-card now">
@@ -315,7 +328,6 @@
         </div>
       </div>
     </div>
-    <!-- 4th Switch: Route Picker + Route Visible/Invisible -->
     <div class="switch-card route-card" style="grid-template-columns:1fr auto;align-items:center;display:grid">
       <button class="switch-main-btn" onclick="openRoutePickerModal(pendingTripMode || 'approaching')">
         🛣️ ඔබ යන මාර්ගය තෝරන්න <span id="pickedRouteLabel"></span>
@@ -332,7 +344,6 @@
       <button class="close" onclick="closeModals()">වසන්න</button>
     </div>
   </div>
-
   <div class="modal hidden" id="multiRoundsModal">
     <div class="modal-card">
       <strong id="multiRoundsTitle">කාල සටහන (Timetable)</strong>
@@ -343,7 +354,6 @@
       <button type="button" class="close" onclick="closeModals()">වසන්න</button>
     </div>
   </div>
-
   <div class="modal hidden" id="saveRouteModal">
     <div class="modal-card">
       <strong>අලුත් පාරක් සේවය කරන්න</strong>
@@ -355,7 +365,6 @@
       <button class="close" onclick="closeModals()">වසන්න</button>
     </div>
   </div>
-
   <div class="modal hidden" id="clusterModal">
     <div class="modal-card"><div id="clusterBody" style="display:grid;gap:8px"></div><button class="close" onclick="closeModals()">වසන්න</button></div>
   </div>
@@ -395,17 +404,15 @@
     const modeVisible = { approaching: true, scheduled: true, finished: true };
     let map, meMarker, pinMarker, rangeCircle, turnArrowsLayer, unmappedLayerGroup, vehicleMarker, gpsWaveMarker, gpsWaveSig = "", scheduleBadgeMarker, startMarker, routeLine, autoGpsLine;
     let planePathMarkers = [], clusterRegistry = [], lastPlaneSig = "", activeAlarmKey = null, activeAlarmMeters = 250;
-    let lastFrame = performance.now(), lastFrameDt = 0.016, currentHeadingDeg = 0, smoothedHeadingDeg = 0, gpsSpeedMps = 0, gpsWatchId = null, autoRecording = false;
-    let isMoving = false, awaitingTurnArrow = false, curNodeId = null, nextNodeId = null, prevNodeId = null, segProgress = 0, unmappedMode = false, manualTrail = [], manualSegments = [], startPos = [...START_POS];
-    const roadNodes = new Map(), glideStateMap = new Map(), etaSmoothMap = new Map(), vanMarkersMap = new Map(), vanIconSigMap = new Map(), tetherLinesMap = new Map(), routeLinesMap = new Map(), clusterMarkersMap = new Map();
-    let vendorIdlePresence = null, lastEndedPos = null, lastCustomerMetaSig = "", uiToastTimer = null;
+    let lastFrame = performance.now(), lastFrameDt = 0.016, currentHeadingDeg = 0, smoothedHeadingDeg = 0, gpsSpeedMps = 0, gpsWatchId = null, autoRecording = false, compassAttached = false;
+    let isMoving = false, unmappedMode = false, manualTrail = [], startPos = [...START_POS];
+    const glideStateMap = new Map(), vanMarkersMap = new Map(), vanIconSigMap = new Map(), tetherLinesMap = new Map(), bellLinkLinesMap = new Map(), routeLinesMap = new Map(), clusterMarkersMap = new Map();
+    let vendorIdlePresence = null, lastEndedPos = null, uiToastTimer = null, lastHeadingPublishMs = 0;
 
     function fmtAmPmFrom24(hhmm) {
       const [h, m] = String(hhmm || "08:00").split(":").map(Number);
       const hr = Number.isFinite(h) ? h : 8, mn = Number.isFinite(m) ? m : 0;
-      const ap = hr >= 12 ? "PM" : "AM";
-      const h12 = String(hr % 12 || 12).padStart(2, "0");
-      return `${h12}:${String(mn).padStart(2, "0")} ${ap}`;
+      return `${String(hr % 12 || 12).padStart(2, "0")}:${String(mn).padStart(2, "0")} ${hr >= 12 ? "PM" : "AM"}`;
     }
     function distM(a, b) { const R = 6371000, r = x => x*Math.PI/180, dLat = r(b[0]-a[0]), dLng = r(b[1]-a[1]), h = Math.sin(dLat/2)**2 + Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dLng/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
     function fmtDist(m) { return m >= 1000 ? `${(m/1000).toFixed(1)} km` : `${Math.round(m)} m`; }
@@ -433,8 +440,70 @@
       const t = (dist - r.segDist[i]) / Math.max(0.001, r.segDist[i+1] - r.segDist[i]);
       return [r.coords[i][0] + (r.coords[i+1][0]-r.coords[i][0])*t, r.coords[i][1] + (r.coords[i+1][1]-r.coords[i][1])*t];
     }
-    function nearestPointOnRoute(r, target) { let bestPt = r.coords[0], bestDist = Infinity; (r.coords||[]).forEach(p => { const d = distM(target, p); if (d < bestDist) { bestDist = d; bestPt = p; } }); return { pt: bestPt, dist: bestDist }; }
+    function nearestPointOnRoute(r, target) {
+      if (!r.coords?.length) return { pt: state.me, dist: 0 };
+      let bestPt = r.coords[0], bestDist = Infinity;
+      r.coords.forEach(p => { const d = distM(target, p); if (d < bestDist) { bestDist = d; bestPt = p; } });
+      return { pt: bestPt, dist: bestDist };
+    }
     function showUiToast(text) { const el = document.getElementById("uiToast"); el.textContent = text; el.classList.remove("hidden"); clearTimeout(uiToastTimer); uiToastTimer = setTimeout(() => el.classList.add("hidden"), 2400); }
+
+    /* Compass / Device Orientation */
+    function handleCompassEvent(e) {
+      if (gpsSpeedMps > 1.5) return;
+      let heading = null;
+      if (typeof e.webkitCompassHeading === "number" && Number.isFinite(e.webkitCompassHeading)) {
+        heading = e.webkitCompassHeading;
+      } else if (typeof e.alpha === "number" && Number.isFinite(e.alpha)) {
+        heading = (360 - e.alpha) % 360;
+      }
+      if (heading === null) return;
+      const screenAngle = (window.screen?.orientation?.angle ?? window.orientation ?? 0);
+      const deg = (heading + screenAngle + 360) % 360;
+      const delta = signedAngleDiffDeg(deg, smoothedHeadingDeg);
+      smoothedHeadingDeg = (smoothedHeadingDeg + delta * 0.25 + 360) % 360;
+      if (angleDiffDeg(smoothedHeadingDeg, currentHeadingDeg) < 4) return;
+      currentHeadingDeg = smoothedHeadingDeg;
+
+      if (state.role === "vendor") {
+        syncVendorOverlays();
+        const now = Date.now();
+        if (now - lastHeadingPublishMs > 400 && rtdbEnabled && rtdb) {
+          lastHeadingPublishMs = now;
+          const activeR = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
+          if (activeR) rtdb.ref(`live/${activeR.id}/heading`).set(currentHeadingDeg).catch(() => {});
+          else if (vendorMode === "gps") rtdb.ref("live/_vendor_idle/heading").set(currentHeadingDeg).catch(() => {});
+        }
+      }
+    }
+    function attachCompassListeners() {
+      if (compassAttached) return;
+      compassAttached = true;
+      window.addEventListener("deviceorientationabsolute", handleCompassEvent, true);
+      window.addEventListener("deviceorientation", handleCompassEvent, true);
+    }
+    async function requestCompassPermission() {
+      attachCompassListeners();
+      if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+        try { await DeviceOrientationEvent.requestPermission(); } catch {}
+      }
+    }
+
+    /* Airplane dashed path + distance label */
+    function clearPlanePaths() { planePathMarkers.forEach(m => map.removeLayer(m)); planePathMarkers = []; }
+    function renderPlanePathToDot(originPt, dotPt, distMeters, color) {
+      if (!originPt || !dotPt || distMeters < 12) return;
+      const rot = bearingDeg(originPt, dotPt) - 90;
+      const steps = 9, gap = new Set([4, 5]);
+      for (let i = 1; i < steps; i++) {
+        if (gap.has(i)) continue;
+        const t = i / steps;
+        const pt = [originPt[0] + (dotPt[0] - originPt[0]) * t, originPt[1] + (dotPt[1] - originPt[1]) * t];
+        planePathMarkers.push(L.marker(pt, { interactive: false, zIndexOffset: 420, icon: L.divIcon({ className: "plane-host", html: `<div class="plane-seg-icon" style="color:${color};transform:rotate(${rot}deg)">✈</div>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map));
+      }
+      const mid = [(originPt[0] + dotPt[0]) / 2, (originPt[1] + dotPt[1]) / 2];
+      planePathMarkers.push(L.marker(mid, { interactive: false, zIndexOffset: 460, icon: L.divIcon({ className: "plane-host", html: `<div class="plane-gap-label" style="color:${color}">${fmtDist(distMeters)}</div>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map));
+    }
 
     function resolveCustomerStatus(r, nowMs = Date.now()) {
       if (!r || r._isIdlePresence) return "idle";
@@ -465,29 +534,21 @@
       const lbl = document.getElementById("pickedRouteLabel");
       if (lbl) lbl.textContent = activeR ? `(${activeR.routeName || activeR.bakery})` : "";
     }
-
     function toggleModeVisible(mode) { modeVisible[mode] = !modeVisible[mode]; syncSwitchButtons(); publishVendorVisibility(); syncVendorOverlays(); }
     function toggleRouteVisible() { routeLineVisible = !routeLineVisible; syncSwitchButtons(); publishVendorVisibility(); syncVendorOverlays(); }
     function toggleVendorVanVisible() { vendorVanVisible = !vendorVanVisible; syncSwitchButtons(); publishVendorVisibility(); syncVendorOverlays(); }
-
     async function publishVendorVisibility() {
       if (!rtdbEnabled || !rtdb) return;
       const payload = { vanVisible: vendorVanVisible, routeVisible: routeLineVisible, modeVisible, ts: Date.now() };
-      try {
-        await rtdb.ref("live/_vendor_vis").set(payload);
-        if (activeRouteId) await rtdb.ref(`live/${activeRouteId}/vis`).set(payload);
-      } catch {}
+      try { await rtdb.ref("live/_vendor_vis").set(payload); if (activeRouteId) await rtdb.ref(`live/${activeRouteId}/vis`).set(payload); } catch {}
     }
 
     function openTimetableForMode(mode) {
       pendingTripMode = mode;
       const r = (activeRouteId && state.routes.find(x => x.id === activeRouteId)) || state.routes[0];
       if (!r) { openRoutePickerModal(mode); return; }
-      activeRouteId = r.id;
-      r.statusMode = mode;
-      openMultiRoundsModal(r);
+      activeRouteId = r.id; r.statusMode = mode; openMultiRoundsModal(r);
     }
-
     function openMultiRoundsModal(r) {
       pendingScheduleRouteId = r.id;
       const head = r.statusMode === "finished" ? "⚪ හෙට Timetable" : "🔵 අද Timetable";
@@ -513,9 +574,7 @@
       r.note = document.getElementById("roundNoteInput").value.trim();
       r.updatedAt = Date.now();
       document.getElementById("multiRoundsModal").classList.add("hidden");
-      await writeRouteToCloud(r, true);
-      syncVendorOverlays(); refreshCustomer(true);
-      showUiToast("✅ Timetable Save වුණා");
+      await writeRouteToCloud(r); syncVendorOverlays(); refreshCustomer(true); showUiToast("✅ Timetable Save වුණා");
     }
 
     function openRoutePickerModal(mode) {
@@ -532,11 +591,10 @@
       activeRouteId = r.id; state.selectedId = r.id; lastEndedPos = null;
       buildMetrics(r);
       const basePos = vendorMode === "gps" ? [...state.me] : (r.coords?.[0] || [...state.me]);
-      r.statusMode = pendingTripMode;
-      r.tripStarted = pendingTripMode === "approaching";
+      r.statusMode = pendingTripMode; r.tripStarted = pendingTripMode === "approaching";
       r.paused = false; r.liveLat = basePos[0]; r.liveLng = basePos[1]; r.updatedAt = Date.now();
       syncSwitchButtons();
-      await writeRouteToCloud(r, true);
+      await writeRouteToCloud(r);
       await publishLiveGpsToCloud(r, basePos, currentHeadingDeg, 5, true, vendorMode);
       await publishVendorVisibility();
       if (pendingTripMode === "scheduled" || pendingTripMode === "finished") openMultiRoundsModal(r);
@@ -550,7 +608,7 @@
       if (r) {
         r.statusMode = "finished"; r.tripStarted = false; r.paused = false; r.liveLat = endPt[0]; r.liveLng = endPt[1]; r.updatedAt = Date.now();
         if (!r.rounds?.length) r.rounds = [{ label: "1", time: "07:30" }, { label: "2", time: "15:30" }];
-        await writeRouteToCloud(r, true);
+        await writeRouteToCloud(r);
         if (rtdbEnabled && rtdb) await rtdb.ref(`live/${r.id}`).set({ mode: vendorMode, lat: endPt[0], lng: endPt[1], heading: currentHeadingDeg, statusMode: "finished", tripStarted: false, paused: false, ts: Date.now() }).catch(() => {});
       }
       if (rtdbEnabled && rtdb) await rtdb.ref("live/_vendor_idle").remove().catch(() => {});
@@ -570,7 +628,16 @@
         if (gpsWaveMarker) map.removeLayer(gpsWaveMarker);
         gpsWaveSig = sig;
         gpsWaveMarker = L.marker(pos, { interactive: false, zIndexOffset: 850, icon: L.divIcon({ className: "gps-wave-host", html, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map);
-      } else gpsWaveMarker.setLatLng(pos);
+      } else {
+        gpsWaveMarker.setLatLng(pos);
+        const el = gpsWaveMarker.getElement();
+        if (el) {
+          const rot = el.querySelector(".gps-heading-rot");
+          const core = el.querySelector(".gps-van-core");
+          if (rot) rot.style.transform = `rotate(${heading}deg)`;
+          if (core) core.style.transform = `rotate(${-heading}deg)`;
+        }
+      }
     }
 
     function updateScheduleBadgeForRoute(r, pos) {
@@ -646,13 +713,25 @@
           routeLinesMap.set(r.id, showRoute ? [L.polyline(r.coords, { color, weight: 4.5, opacity: st === "finished" ? 0.35 : 0.85, dashArray: st === "finished" ? "6,8" : null }).addTo(map)] : []);
         }
 
+        // Dashed tether line from vehicle to nearest point on route (or self if GPS live)
+        const tetherTarget = isGpsLive ? vanPos : nearest.pt;
+        const tetherOp = (st === "finished" || st === "idle") ? 0 : 0.85;
+        let tether = tetherLinesMap.get(r.id);
+        if (!tether) {
+          tether = L.polyline([vanPos, tetherTarget], { color, weight: 2.5, dashArray: "8,8", opacity: tetherOp, className: st === "approaching" ? "flow-dash" : "" }).addTo(map);
+          tetherLinesMap.set(r.id, tether);
+        } else {
+          tether.setLatLngs([vanPos, tetherTarget]);
+          tether.setStyle({ color, opacity: tetherOp, className: st === "approaching" ? "flow-dash" : "" });
+        }
+
         const deg = Number(r.gpsHeading) || 0;
         const showWaves = st !== "finished";
         const timesHtml = Array.isArray(r.rounds) && r.rounds.length
           ? `<div class="van-times-list">${r.rounds.map((rd, i) => `${i + 1}. ${fmtAmPmFrom24(rd.time)}`).join("<br>")}</div>`
           : "";
-        const iconHtml = `<div class="van-anchor ${showWaves ? "" : "no-waves"}" style="--st-color:${color}"><div class="van-rings"><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div></div><div class="van-rot" style="transform:rotate(${deg}deg)">${isGpsLive ? `<div class="van-nose"></div>` : ""}<div class="van-core" style="transform:rotate(${-deg}deg)">🚐</div></div><div class="van-side-box"><div class="van-side-head"><span>${r.routeName || r.name}</span><span class="van-mode-pill">${getStatusBadgeText(st)}</span></div>${timesHtml}</div></div>`;
-        const sig = `${st}|${Math.round(deg/6)*6}|${timesHtml}`;
+        const iconHtml = `<div class="van-anchor ${showWaves ? "" : "no-waves"}" style="--st-color:${color}"><div class="van-rings"><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div></div><div class="van-rot" style="transform:rotate(${deg}deg)"><div class="van-nose"></div><div class="van-core" style="transform:rotate(${-deg}deg)">🚐</div></div><div class="van-side-box"><div class="van-side-head"><span>${r.routeName || r.name}</span><span class="van-mode-pill">${getStatusBadgeText(st)}</span></div>${timesHtml}</div></div>`;
+        const sig = `${st}|${Math.round(deg/4)*4}|${timesHtml}`;
         let vanM = vanMarkersMap.get(r.id);
         if (!vanM) {
           vanM = L.marker(vanPos, { icon: L.divIcon({ className: "van-marker-host", html: iconHtml, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map);
@@ -663,16 +742,18 @@
         }
 
         if (r._isIdlePresence) continue;
-        // Offset bell away from vehicle when overlapping
-        const bellAnchor = distM(vanPos, nearest.pt) <= 28 ? [vanPos[0] - 0.00028, vanPos[1] + 0.00028] : nearest.pt;
+
+        const overlap = distM(vanPos, nearest.pt) <= 35;
+        const bellAnchor = overlap ? [vanPos[0] - 0.00032, vanPos[1] + 0.00032] : nearest.pt;
         const ptPx = map.latLngToContainerPoint(bellAnchor);
         let found = clusters.find(c => Math.hypot(ptPx.x - c.px, ptPx.y - c.py) <= 34);
-        if (found) found.items.push({ r, nearest }); else clusters.push({ latlng: bellAnchor, px: ptPx.x, py: ptPx.y, items: [{ r, nearest }] });
+        if (found) found.items.push({ r, nearest, overlap, vanPos });
+        else clusters.push({ latlng: bellAnchor, px: ptPx.x, py: ptPx.y, items: [{ r, nearest, overlap, vanPos }] });
 
-        const distToDot = Math.round(distM(vanPos, nearest.pt));
-        if (nearest.dist <= rangeM && st !== "finished") planeParts.push({ r, nearest, color });
+        const distToOrigin = Math.round(distM(originPt, vanPos));
+        if (nearest.dist <= rangeM && st !== "finished") planeParts.push({ r, nearest, vanPos, distToOrigin, color });
         if (nearest.dist <= rangeM || st !== "idle") {
-          cardItems.push({ r, st, clockText: st === "finished" ? "හෙට" : (st === "scheduled" ? "අද" : fmtClock(distToDot / 9.7)), subText: `${fmtDist(nearest.dist)}` });
+          cardItems.push({ r, st, clockText: st === "finished" ? "හෙට" : (st === "scheduled" ? "අද" : fmtClock(distToOrigin / 9.7)), subText: `${fmtDist(nearest.dist)}` });
         }
       }
 
@@ -681,12 +762,26 @@
       document.getElementById("diagPill").textContent = `DIAG: routes=${routesToShow.length} hdg=${Math.round(currentHeadingDeg)}°`;
 
       clusterMarkersMap.forEach(m => map.removeLayer(m)); clusterMarkersMap.clear();
+      bellLinkLinesMap.forEach(l => map.removeLayer(l)); bellLinkLinesMap.clear();
       clusters.forEach((c, idx) => {
-        const mode = resolveCustomerStatus(c.items[0].r, nowMs);
+        const first = c.items[0];
+        const mode = resolveCustomerStatus(first.r, nowMs);
+        const color = getStatusColor(mode);
         const cls = mode === "approaching" ? "live-red" : (mode === "scheduled" ? "scheduled-blue" : "finished-grey");
+        if (first.overlap && first.vanPos) {
+          bellLinkLinesMap.set(idx, L.polyline([first.vanPos, c.latlng], { color, weight: 1.8, dashArray: "4,5", opacity: 0.75 }).addTo(map));
+        }
         clusterMarkersMap.set(idx, L.marker(c.latlng, { zIndexOffset: 500, icon: L.divIcon({ className: "cluster-marker-host", html: `<div class="bell-cluster-wrap" onclick="event.stopPropagation();openClusterModal(${idx})"><div class="bell-btn ${cls}">🔔</div></div>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map));
       });
       clusterRegistry = clusters;
+
+      // Render airplane path + distance label from customer origin to nearest route pt / van
+      const planeSig = `${originPt[0].toFixed(5)},${originPt[1].toFixed(5)}|${rangeM}|` + planeParts.map(p => `${p.r.id}:${p.nearest.pt[0].toFixed(5)},${p.nearest.pt[1].toFixed(5)}:${p.color}`).join("|");
+      if (rebuildCards || planeSig !== lastPlaneSig) {
+        lastPlaneSig = planeSig;
+        clearPlanePaths();
+        planeParts.forEach(p => renderPlanePathToDot(originPt, p.nearest.pt, p.nearest.dist, p.color));
+      }
 
       if (rebuildCards) {
         const fill = (w, c, list) => { document.getElementById(w).classList.toggle("empty", !list.length); document.getElementById(c).innerHTML = list.map(({ r, clockText, subText }) => `<div class="node-card"><b>${r.routeName || r.name}</b> · ${clockText} · ${subText}</div>`).join(""); };
@@ -774,6 +869,7 @@
     }
 
     function toggleVendorSimGpsMode() {
+      requestCompassPermission();
       vendorMode = vendorMode === "simulation" ? "gps" : "simulation";
       const btn = document.getElementById("vendorModeToggleBtn");
       if (vendorMode === "gps") { btn.textContent = "📡 GPS"; btn.className = "chip gps-mode"; startAutoGps(); }
@@ -782,19 +878,25 @@
     }
 
     function startAutoGps() {
+      attachCompassListeners();
       if (autoRecording || !navigator.geolocation) return;
       autoRecording = true;
       gpsWatchId = navigator.geolocation.watchPosition(pos => {
         const pt = [pos.coords.latitude, pos.coords.longitude];
+        const moved = distM(state.me, pt);
+        gpsSpeedMps = Number.isFinite(pos.coords.speed) ? pos.coords.speed : (moved / 2);
         state.me = pt;
-        if (Number.isFinite(pos.coords.heading) && pos.coords.heading >= 0) currentHeadingDeg = pos.coords.heading;
+        if (Number.isFinite(pos.coords.heading) && gpsSpeedMps > 1.2 && moved >= 1.5) {
+          currentHeadingDeg = pos.coords.heading;
+          smoothedHeadingDeg = pos.coords.heading;
+        }
         const activeR = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
         publishLiveGpsToCloud(activeR, pt, currentHeadingDeg, pos.coords.accuracy || 10, false, "gps");
         syncVendorOverlays();
         map.panTo(pt);
       }, () => {}, { enableHighAccuracy: true, maximumAge: 1000 });
     }
-    function stopAutoGps() { autoRecording = false; if (gpsWatchId !== null && navigator.geolocation) { navigator.geolocation.clearWatch(gpsWatchId); gpsWatchId = null; } }
+    function stopAutoGps() { autoRecording = false; gpsSpeedMps = 0; if (gpsWatchId !== null && navigator.geolocation) { navigator.geolocation.clearWatch(gpsWatchId); gpsWatchId = null; } }
 
     function setRole(role) {
       state.role = role; document.getElementById("menuDrawer").classList.add("hidden");
@@ -815,7 +917,10 @@
       if (isV) {
         if (meMarker) map.removeLayer(meMarker);
         vanMarkersMap.forEach(m => map.removeLayer(m)); vanMarkersMap.clear();
+        tetherLinesMap.forEach(l => map.removeLayer(l)); tetherLinesMap.clear();
+        bellLinkLinesMap.forEach(l => map.removeLayer(l)); bellLinkLinesMap.clear();
         clusterMarkersMap.forEach(m => map.removeLayer(m)); clusterMarkersMap.clear();
+        clearPlanePaths();
         map.removeLayer(rangeCircle);
         if (vendorMode === "simulation" && vendorVanVisible) { vehicleMarker.addTo(map); startMarker.addTo(map); }
         else { map.removeLayer(vehicleMarker); map.removeLayer(startMarker); }
@@ -829,7 +934,7 @@
     }
 
     function openWelcomeScreen() { document.getElementById("menuDrawer").classList.add("hidden"); document.getElementById("welcomeScreen").classList.remove("hidden"); }
-    function enterFromWelcome(role) { document.getElementById("welcomeScreen").classList.add("hidden"); setRole(role); }
+    function enterFromWelcome(role) { requestCompassPermission(); document.getElementById("welcomeScreen").classList.add("hidden"); setRole(role); }
     function toggleMenuDrawer() { document.getElementById("menuDrawer").classList.toggle("hidden"); }
     function closeModals() { ["routePickerModal","multiRoundsModal","saveRouteModal","clusterModal","alarmModal"].forEach(id => document.getElementById(id).classList.add("hidden")); }
     function openSaveRouteModal() { document.getElementById("menuDrawer").classList.add("hidden"); document.getElementById("saveRouteModal").classList.remove("hidden"); }
@@ -841,7 +946,7 @@
     function forcePullCloudNow() { document.getElementById("menuDrawer").classList.add("hidden"); refreshCustomer(true); }
     async function clearSavedRoutes() { document.getElementById("menuDrawer").classList.add("hidden"); state.routes = []; activeRouteId = null; localStorage.removeItem(STORAGE_KEY); refreshCustomer(true); }
     function stepRange(d) { state.rangeIdx = Math.max(0, Math.min(RANGE_STEPS.length - 1, state.rangeIdx + d)); document.getElementById("rangeLabel").textContent = `${(RANGE_STEPS[state.rangeIdx] / 1000).toFixed(1)} km`; refreshCustomer(true); }
-    function centerMe() { map.setView(state.me, 15); refreshCustomer(true); }
+    function centerMe() { state.hasPin = false; map.removeLayer(pinMarker); map.setView(state.me, 15); refreshCustomer(true); }
     function toggleRun() { state.running = !state.running; }
     function cycleCustomerViewMode() { customerViewMode = customerViewMode === "auto" ? "gps" : (customerViewMode === "gps" ? "sim" : "auto"); refreshCustomer(true); }
     function saveSlotAlarm() { document.getElementById("alarmModal").classList.add("hidden"); }
@@ -864,6 +969,8 @@
         document.getElementById("menuDrawer").classList.add("hidden");
         if (state.role !== "vendor") { state.pin = [e.latlng.lat, e.latlng.lng]; state.hasPin = true; pinMarker.setLatLng(state.pin).addTo(map); rangeCircle.setLatLng(state.pin); refreshCustomer(true); }
       });
+      map.on("zoomend", () => refreshCustomer(false));
+      attachCompassListeners();
       try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) { state.routes = JSON.parse(raw); state.routes.forEach(buildMetrics); } } catch {}
       initFirestoreSync();
       applyRoleVisibility();
