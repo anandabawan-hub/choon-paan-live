@@ -215,6 +215,8 @@
     .van-src-tag { position: relative; z-index: 2; padding: 0 5px; border-radius: 999px; font-size: 8.5px; font-weight: 900; color: #0f172a; background: #fde047; border: 1px solid #0f172a; white-space: nowrap; }
     .van-src-tag.gps { background: #16a34a; color: #fff; border-color: #fff; }
     .van-src-tag.idle-tag { background: #475569; color: #f8fafc; border-color: #cbd5e1; }
+    .van-rounds-pill { position: relative; z-index: 2; margin-top: 1px; padding: 2px 6px; border-radius: 9px; font-size: 9px; font-weight: 900; color: #fff; background: rgba(15,23,42,0.94); border: 1.5px solid #cbd5e1; white-space: nowrap; }
+    .van-rounds-pill.today { border-color: #60a5fa; }
 
     .bell-cluster-wrap { position: relative; width: 34px; height: 34px; display: flex; flex-direction: column; align-items: center; justify-content: center; transform: translate(-50%, -50%); cursor: pointer; }
     .bell-btn { position: relative; width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid #fff; color: #fff; display: grid; place-items: center; font-size: 14px; }
@@ -295,7 +297,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v3.9-clean-presence</span>
+      <span class="welcome-ver">v4.0-exact-flow</span>
       <p class="welcome-sub">Hybrid RTDB Live + Firestore Routes · භූමිකාව තෝරන්න</p>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">
@@ -574,7 +576,7 @@
     function distM(a, b) { const R = 6371000, r = x => x*Math.PI/180, dLat = r(b[0]-a[0]), dLng = r(b[1]-a[1]), h = Math.sin(dLat/2)**2 + Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dLng/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
     function fmtDist(m) { return m >= 1000 ? `${(m/1000).toFixed(1)} km` : `${Math.round(m)} m`; }
     function fmtClock(sec, sign = "") { const s = Math.max(0, Math.round(sec)); return `${sign}${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`; }
-    function bearingDeg(a, b) { const r = x => x*Math.PI/180, dLng = r(b[1]-a[1]), y = Math.sin(dLng)*Math.cos(r(b[0])), x = Math.cos(r(a[0]))*Math.sin(r(b[0])) - Math.sin(r(a[0]))*Math.cos(r(b[0]))*Math.cos(dLng); return (Math.atan2(y,x)*180/180 + 360) % 360; }
+    function bearingDeg(a, b) { const r = x => x*Math.PI/180, dLng = r(b[1]-a[1]), y = Math.sin(dLng)*Math.cos(r(b[0])), x = Math.cos(r(a[0]))*Math.sin(r(b[0])) - Math.sin(r(a[0]))*Math.cos(r(b[0]))*Math.cos(dLng); return (Math.atan2(y,x)*180/Math.PI + 360) % 360; }
     function angleDiffDeg(a, b) { return Math.abs(((a - b) % 360 + 540) % 360 - 180); }
     function signedAngleDiffDeg(target, current) { return ((target - current + 540) % 360) - 180; }
     function offsetLatLngByPx(originLatLng, bearing, pxDist) { const p = map.latLngToContainerPoint(originLatLng), rad = (bearing-90)*Math.PI/180, ll = map.containerPointToLatLng([p.x + Math.cos(rad)*pxDist, p.y + Math.sin(rad)*pxDist]); return [ll.lat, ll.lng]; }
@@ -694,7 +696,6 @@
         const liveMap = snap.val() || {}, now = Date.now();
         let changed = false;
 
-        // Clear stale/removed route live samples
         state.routes.forEach(r => {
           if (!liveMap[r.id]) {
             if (r.liveMode === "gps" || r.tripStarted === true) {
@@ -718,7 +719,11 @@
           const age = now - Number(idleItem.ts || 0);
           const pt = [Number(idleItem.lat), Number(idleItem.lng)];
           const relocatedFromEnd = lastEndedPos ? distM(lastEndedPos, pt) > RELOCATE_RESET_METERS : true;
-          if (!hasActiveRouteLive && age >= 0 && age <= IDLE_GPS_MAX_AGE_MS && (relocatedFromEnd || !lastEndedPos)) {
+          if (relocatedFromEnd && lastEndedPos) {
+            lastEndedPos = null;
+            state.routes.forEach(r => { if (r.statusMode === "finished") r.statusMode = "idle"; });
+          }
+          if (!hasActiveRouteLive && age >= 0 && age <= IDLE_GPS_MAX_AGE_MS) {
             vendorIdlePresence = {
               id: "_vendor_idle",
               routeName: "වෙළෙන්දා (Standby)",
@@ -814,6 +819,7 @@
 
       if (lastEndedPos && distM(lastEndedPos, coordsPt) > RELOCATE_RESET_METERS) {
         lastEndedPos = null;
+        if (routeItem && routeItem.statusMode === "finished") routeItem.statusMode = "idle";
       }
 
       if (!routeItem) {
@@ -976,24 +982,30 @@
       if (r) {
         r.statusMode = "finished";
         r.tripStarted = false;
-        r.paused = true;
+        r.paused = false;
+        r.liveLat = endPt[0];
+        r.liveLng = endPt[1];
         r.updatedAt = Date.now();
+        if (!Array.isArray(r.rounds) || !r.rounds.length) {
+          r.rounds = [{ label: "1 වැනි වටය", time: "07:30" }, { label: "2 වැනි වටය", time: "15:30" }];
+        }
         await writeRouteToCloud(r, true);
         if (rtdbEnabled && rtdb) {
-          await rtdb.ref(`live/${r.id}`).remove().catch(() => {});
+          await rtdb.ref(`live/${r.id}`).set({
+            mode: vendorMode, lat: endPt[0], lng: endPt[1], heading: currentHeadingDeg || 0,
+            accuracy: 5, traveled: Number(r.traveled) || 0, dir: 1, speedKmh: 0,
+            statusMode: "finished", tripStarted: false, paused: false, ts: Date.now(), writerId: CLIENT_ID
+          }).catch(() => {});
         }
       }
       if (rtdbEnabled && rtdb) {
         await rtdb.ref("live/_vendor_idle").remove().catch(() => {});
       }
       vendorIdlePresence = null;
-      activeRouteId = null;
-      glideStateMap.clear();
-      etaSmoothMap.clear();
-      clearCustomerReuseLayers();
       syncVendorOverlays();
       refreshCustomer(true);
-      showUiToast("🏁 ගමන අවසන් වුණා — live record මැකුණා", "warn");
+      if (r && state.role === "vendor") openMultiRoundsModal(r);
+      else showUiToast("🏁 ගමන අවසන් — Customer පැත්තේ 'හෙට' + වේලාවන් පෙනේ", "warn");
     }
 
     function updateGpsWaveAt(pos, heading = currentHeadingDeg, color = "#64748b", waves = true) {
@@ -1055,7 +1067,7 @@
         updateScheduleBadgeForRoute(r, nowPos);
         if (vendorMode === "gps" && r && r.coords?.length >= 2) {
           routeLine.setLatLngs(r.coords);
-          routeLine.setStyle({ color: vis.color, weight: 4.5, opacity: 0.72, dashArray: "8,8" }).addTo(map);
+          routeLine.setStyle({ color: vis.color, weight: 4.5, opacity: vis.state === "finished" ? 0.35 : 0.72, dashArray: "8,8" }).addTo(map);
         } else if (vendorMode === "gps" && !r) {
           map.removeLayer(routeLine);
         }
@@ -1087,6 +1099,7 @@
       const r = state.routes.find(x => x.id === routeId);
       if (!r) return;
       activeRouteId = r.id; state.selectedId = r.id;
+      lastEndedPos = null;
       buildMetrics(r);
       const now = Date.now();
       const basePos = vendorMode === "gps" ? [...state.me] : (r.coords?.[0] ? [...r.coords[0]] : [...state.me]);
@@ -1170,12 +1183,17 @@
     }
 
     function getCustomerRoutesToRender(nowMs) {
-      const activeTripRoutes = state.routes.filter(r => {
+      const visibleRoutes = state.routes.filter(r => {
         const st = resolveCustomerStatus(r, nowMs);
-        const fresh = (nowMs - Number(r.localReceivedAt || r.gpsUpdatedAt || r.updatedAt || 0)) <= LIVE_GPS_MAX_AGE_MS;
-        return !r.paused && fresh && (st === "approaching" || st === "scheduled");
+        if (st === "approaching" || st === "scheduled") return !r.paused;
+        if (st === "finished") {
+          const eff = getEffectiveRoutePosition(r, nowMs);
+          if (lastEndedPos && distM(lastEndedPos, eff.pos) > RELOCATE_RESET_METERS) return false;
+          return true;
+        }
+        return false;
       });
-      if (activeTripRoutes.length > 0) return activeTripRoutes;
+      if (visibleRoutes.length > 0) return visibleRoutes;
       if (vendorIdlePresence && (nowMs - Number(vendorIdlePresence.localReceivedAt || 0)) <= IDLE_GPS_MAX_AGE_MS) {
         return [vendorIdlePresence];
       }
@@ -1197,7 +1215,7 @@
       const metaSig = routesToShow.map(r => {
         const eff = getEffectiveRoutePosition(r, nowMs);
         const st = resolveCustomerStatus(r, nowMs);
-        return `${r.id}:${st}:${eff.source}:${customerViewMode}:${r.note||""}:${r.coords?.length||0}`;
+        return `${r.id}:${st}:${eff.source}:${customerViewMode}:${r.note||""}:${r.coords?.length||0}:${(r.rounds||[]).map(rd=>rd.time).join(",")}`;
       }).join("|") + `|sel:${state.selectedId}`;
       const needMetaRebuild = rebuildCards || metaSig !== lastCustomerMetaSig;
       if (needMetaRebuild) lastCustomerMetaSig = metaSig;
@@ -1224,8 +1242,8 @@
 
         if (needMetaRebuild) {
           (routeLinesMap.get(r.id)||[]).forEach(l => map.removeLayer(l));
-          if (!isGpsLive && !isFin && !isIdle && r.coords?.length >= 2) {
-            routeLinesMap.set(r.id, normalizeSegments(r.segments ?? r.segmentsJson, r.coords).map(s => L.polyline(s.coords, { color: s.unmapped ? "#f59e0b" : color, weight: r.id === state.selectedId ? 6 : 4.5, opacity: 0.9, dashArray: s.unmapped ? "8,8" : null }).addTo(map)));
+          if (!isIdle && r.coords?.length >= 2) {
+            routeLinesMap.set(r.id, normalizeSegments(r.segments ?? r.segmentsJson, r.coords).map(s => L.polyline(s.coords, { color: s.unmapped ? "#f59e0b" : color, weight: r.id === state.selectedId ? 6 : 4.5, opacity: isFin ? 0.35 : 0.9, dashArray: s.unmapped ? "8,8" : (isFin ? "6,8" : null) }).addTo(map)));
           } else {
             routeLinesMap.set(r.id, []);
           }
@@ -1239,8 +1257,12 @@
         const deg = Number.isFinite(Number(r.gpsHeading)) ? Number(r.gpsHeading) : 0;
         const showWaves = (isGpsLive || isApp || isSch || isIdle) && !isFin;
         const hdgBucket = Math.round(deg / 6) * 6;
-        const iconSig = `${stCls}|${color}|${showWaves ? "W" : "NW"}|${isGpsLive ? "G" : "S"}|${hdgBucket}|${r.routeName||r.name}|${(r.rounds||[]).map(rd=>rd.time).join(",")}`;
-        const iconHtml = `<div class="van-wrap ${showWaves ? "" : "no-waves"}" style="--st-color:${color}"><div class="van-heading-rot" style="transform:rotate(${deg}deg)"><div class="van-gps-rings"><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div></div>${isGpsLive ? `<div class="van-nose"></div>` : ""}<div class="van-badge ${stCls}" style="transform:rotate(${-deg}deg)">🚐</div></div><span class="van-name-tag ${stCls}">${r.routeName||r.name}</span>${isFin ? `<span class="van-src-tag">FINISHED</span>` : (isIdle ? `<span class="van-src-tag idle-tag">IDLE · GPS LIVE</span>` : (isGpsLive ? `<span class="van-src-tag gps">📡 GPS LIVE ${eff.ageSec}s</span>` : `<span class="van-src-tag">SIM ${eff.ageSec}s</span>`))}${Array.isArray(r.rounds) && r.rounds.length ? `<span class="van-src-tag">${r.rounds.map(rd=>rd.time).join(" · ")}</span>` : ""}</div>`;
+        const roundsList = Array.isArray(r.rounds) && r.rounds.length ? r.rounds.map(rd => `${rd.label}: ${rd.time}`).join(" · ") : "";
+        const iconSig = `${stCls}|${color}|${showWaves ? "W" : "NW"}|${isGpsLive ? "G" : "S"}|${hdgBucket}|${r.routeName||r.name}|${roundsList}`;
+        const roundsBadgeHtml = (isFin || isSch) && roundsList
+          ? `<span class="van-rounds-pill ${isSch ? "today" : ""}">${isFin ? "හෙට" : "අද"} · ${roundsList}</span>`
+          : "";
+        const iconHtml = `<div class="van-wrap ${showWaves ? "" : "no-waves"}" style="--st-color:${color}"><div class="van-heading-rot" style="transform:rotate(${deg}deg)"><div class="van-gps-rings"><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div></div>${isGpsLive ? `<div class="van-nose"></div>` : ""}<div class="van-badge ${stCls}" style="transform:rotate(${-deg}deg)">🚐</div></div><span class="van-name-tag ${stCls}">${r.routeName||r.name}</span>${isFin ? `<span class="van-src-tag">හෙට · FINISHED</span>` : (isIdle ? `<span class="van-src-tag idle-tag">IDLE · GPS LIVE</span>` : (isGpsLive ? `<span class="van-src-tag gps">📡 GPS LIVE ${eff.ageSec}s</span>` : `<span class="van-src-tag">SIM ${eff.ageSec}s</span>`))}${roundsBadgeHtml}</div>`;
 
         let vanM = vanMarkersMap.get(r.id);
         if (!vanM) {
@@ -1282,7 +1304,7 @@
           else smoothEta = smoothEta + (rawEtaSec - smoothEta) * (1 - Math.exp(-3.0 * Math.max(0.008, lastFrameDt)));
           etaSmoothMap.set(r.id, smoothEta);
           const roundsText = Array.isArray(r.rounds) && r.rounds.length ? r.rounds.map(rd=>rd.time).join("/") : r.selectedTime;
-          cardItems.push({ r, isFin, isSch, isApp, eff, clockText: isFin ? `අවසන්` : (isSch ? `අද ${roundsText}` : fmtClock(smoothEta, sign)), subText: isFin ? fmtDist(nearest.dist) : `${sign}${distToDot}m · ${eff.source.toUpperCase()} ${eff.ageSec}s` });
+          cardItems.push({ r, isFin, isSch, isApp, eff, clockText: isFin ? `හෙට ${roundsText}` : (isSch ? `අද ${roundsText}` : fmtClock(smoothEta, sign)), subText: isFin ? fmtDist(nearest.dist) : `${sign}${distToDot}m · ${eff.source.toUpperCase()} ${eff.ageSec}s` });
         }
       }
       setGpsStatusPill(anyGpsLive ? "📡 VENDOR GPS LIVE" : "📍 GPS OFF", anyGpsLive ? "on" : "");
