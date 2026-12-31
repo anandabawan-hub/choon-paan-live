@@ -79,6 +79,7 @@
     .chip.gps-mode { background: #1d4ed8; color: #fff; border-color: #93c5fd; }
     .chip.sim-mode { background: #0f172a; color: #fde047; border-color: #facc15; }
     .chip.auto-mode { background: #059669; color: #fff; border-color: #6ee7b7; }
+    .chip.end-trip { background: #334155; color: #fff; border-color: #cbd5e1; }
 
     .range-box {
       display: inline-flex; align-items: center; gap: 5px;
@@ -124,18 +125,19 @@
     .speed-box { display: inline-flex; align-items: center; gap: 5px; background: #e2e8f0; border-radius: 11px; padding: 3px 6px; font-size: 11.5px; font-weight: 900; }
     .speed-box button { width: 26px; height: 26px; border-radius: 8px; border: 0; background: #0f172a; color: #fff; font-size: 16px; font-weight: 900; cursor: pointer; }
 
-    /* GPS Waves + Status-Colored Compass Marker (NO blink) */
+    /* GPS Waves + Status-Colored Compass Marker */
     .gps-wave-host, .schedule-badge-host, .van-marker-host, .cluster-marker-host, .veh-host, .flag-host, .note-host {
       background: transparent; border: 0; overflow: visible !important;
     }
     .gps-wave-wrap { position: relative; width: 76px; height: 76px; transform: translate(-50%, -50%); pointer-events: none; display: flex; align-items: center; justify-content: center; }
     .gps-wave-ring {
       position: absolute; left: 50%; top: 50%; width: 32px; height: 32px; margin: -16px 0 0 -16px;
-      border-radius: 50%; border: 3px solid var(--st-color, #2563eb); background: rgba(37, 99, 235, 0.14);
+      border-radius: 50%; border: 3px solid var(--st-color, #64748b); background: rgba(100, 116, 139, 0.14);
       animation: gpsWave 2.1s infinite ease-out;
     }
     .gps-wave-ring:nth-child(2) { animation-delay: 0.7s; }
     .gps-wave-ring:nth-child(3) { animation-delay: 1.4s; }
+    .gps-wave-wrap.no-waves .gps-wave-ring { display: none; }
     .gps-heading-rot {
       position: relative; z-index: 2; width: 54px; height: 54px;
       display: flex; align-items: center; justify-content: center;
@@ -146,12 +148,12 @@
       position: absolute; top: -7px; left: 50%; transform: translateX(-50%);
       width: 0; height: 0;
       border-left: 8px solid transparent; border-right: 8px solid transparent;
-      border-bottom: 14px solid var(--st-color, #dc2626);
+      border-bottom: 14px solid var(--st-color, #64748b);
       filter: drop-shadow(0 2px 3px rgba(0,0,0,0.45));
     }
     .gps-van-core {
       position: relative; z-index: 2; width: 38px; height: 38px; border-radius: 50%;
-      background: var(--st-color, #1d4ed8); color: #fff; border: 3px solid #fff;
+      background: var(--st-color, #64748b); color: #fff; border: 3px solid #fff;
       display: grid; place-items: center; font-size: 18px;
       box-shadow: 0 6px 16px rgba(15, 23, 42, 0.35);
       transition: transform 0.16s ease-out, background 0.2s ease;
@@ -200,7 +202,7 @@
     .van-gps-rings { position: absolute; top: 17px; left: 50%; width: 0; height: 0; pointer-events: none; z-index: 0; }
     .van-gps-rings .gps-wave-ring { width: 32px; height: 32px; margin: -16px 0 0 -16px; }
     .van-heading-rot { position: relative; z-index: 2; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; transition: transform 0.16s ease-out; }
-    .van-nose { position: absolute; top: -5px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 10px solid var(--st-color, #dc2626); }
+    .van-nose { position: absolute; top: -5px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 10px solid var(--st-color, #64748b); }
     .van-badge { position: relative; z-index: 2; width: 34px; height: 34px; border-radius: 50%; background: #0f172a; color: #fff; border: 2.5px solid #dc2626; display: grid; place-items: center; font-size: 15px; }
     .van-badge.finished { border-color: #cbd5e1; background: #64748b; }
     .van-badge.scheduled { border-color: #93c5fd; background: #2563eb; }
@@ -289,7 +291,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v3.5-clean-gps-status</span>
+      <span class="welcome-ver">v3.6-grey-states</span>
       <p class="welcome-sub">Hybrid RTDB Live + Firestore Routes · භූමිකාව තෝරන්න</p>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">
@@ -326,6 +328,7 @@
     </div>
     <div class="hud-group" id="vendorHudGroup" style="display:none">
       <button class="chip sim-mode" id="vendorModeToggleBtn" onclick="toggleVendorSimGpsMode()">🚗 Simulation Mode</button>
+      <button class="chip end-trip hidden" id="vendorEndTripBtn" onclick="finishVendorTrip()">🏁 End Trip</button>
     </div>
     <div class="hud-group">
       <button class="chip" onclick="toggleMenuDrawer()">☰</button>
@@ -471,7 +474,7 @@
     const state = { role: "customer", me: [...START_POS], pin: [...START_POS], hasPin: false, rangeIdx: 4, running: true, selectedId: null, alarms: {}, routes: [] };
     let customerViewMode = "auto";
     let map, meMarker, pinMarker, rangeCircle, customerLayerGroup, turnArrowsLayer, unmappedLayerGroup;
-    let vehicleMarker, gpsWaveMarker, gpsWaveColor = "", gpsWaveHeadingShown = 0, scheduleBadgeMarker, startMarker, endMarker, routeLine, autoGpsLine;
+    let vehicleMarker, gpsWaveMarker, gpsWaveSig = "", gpsWaveHeadingShown = 0, scheduleBadgeMarker, startMarker, endMarker, routeLine, autoGpsLine;
     let planePathMarkers = [], clusterRegistry = [], lastPlaneSig = "", activeAlarmKey = null, activeAlarmMeters = 250;
     let lastFrame = performance.now(), lastFrameDt = 0.016, audioCtx = null, alarmTimer = null, ringingAlarmKey = null;
     const roadNodes = new Map();
@@ -486,6 +489,12 @@
     const tetherLinesMap = new Map(), routeLinesMap = new Map(), clusterMarkersMap = new Map();
     let lastCustomerMetaSig = "", diagStickyUntil = 0, diagStickyText = "", diagStickySeverity = "ok", uiToastTimer = null;
 
+    function getVendorVisualState(r) {
+      if (!r) return { state: "idle", color: "#64748b", waves: true, label: "IDLE" };
+      if (r.statusMode === "finished") return { state: "finished", color: "#64748b", waves: false, label: "FINISHED" };
+      if (r.statusMode === "scheduled") return { state: "scheduled", color: "#2563eb", waves: true, label: "SCHEDULED" };
+      return { state: "approaching", color: "#dc2626", waves: true, label: "LIVE" };
+    }
     function getStatusColor(statusMode) {
       if (statusMode === "scheduled") return "#2563eb";
       if (statusMode === "finished") return "#64748b";
@@ -716,7 +725,7 @@
       const mode = modeOverride || vendorMode;
       routeItem.liveMode = mode;
       routeItem.liveLat = coordsPt[0]; routeItem.liveLng = coordsPt[1]; routeItem.gpsHeading = headingDeg || 0; routeItem.gpsAccuracy = accuracyM || 5; routeItem.gpsUpdatedAt = now; routeItem.updatedAt = now;
-      const payload = { mode, lat: routeItem.liveLat, lng: routeItem.liveLng, heading: routeItem.gpsHeading, accuracy: routeItem.gpsAccuracy, traveled: Number(routeItem.traveled)||0, dir: Number(routeItem.dir)===-1?-1:1, speedKmh: Number(routeItem.speedKmh)||35, statusMode: routeItem.statusMode||"approaching", ts: now, writerId: CLIENT_ID };
+      const payload = { mode, lat: routeItem.liveLat, lng: routeItem.liveLng, heading: routeItem.gpsHeading, accuracy: routeItem.gpsAccuracy, traveled: Number(routeItem.traveled)||0, dir: Number(routeItem.dir)===-1?-1:1, speedKmh: Number(routeItem.speedKmh)||35, statusMode: routeItem.statusMode||"finished", ts: now, writerId: CLIENT_ID };
       if (rtdbEnabled && rtdb) { try { await rtdb.ref(`live/${routeItem.id}`).set(payload); } catch {} }
     }
 
@@ -735,7 +744,7 @@
 
     /* Compass Heading (deadband + no blink) */
     function handleCompassEvent(e) {
-      if (gpsSpeedMps > 1.2) return; // Moving: GPS course heading takes priority
+      if (gpsSpeedMps > 1.2) return;
       let heading = null;
       if (typeof e.webkitCompassHeading === "number" && Number.isFinite(e.webkitCompassHeading)) {
         heading = e.webkitCompassHeading;
@@ -748,8 +757,9 @@
       if (angleDiffDeg(deg, currentHeadingDeg) < 4.5) return;
       currentHeadingDeg = deg;
       if (state.role === "vendor" && vendorMode === "gps") {
-        const activeR = state.routes.find(x => x.id === activeRouteId);
-        updateGpsWaveAt(state.me, currentHeadingDeg, getStatusColor(activeR?.statusMode || "approaching"));
+        const activeR = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
+        const vis = getVendorVisualState(activeR);
+        updateGpsWaveAt(state.me, currentHeadingDeg, vis.color, vis.waves);
       }
     }
     function attachCompassListener() {
@@ -791,7 +801,7 @@
         btn.className = "chip sim-mode";
         stopAutoGps();
         setGpsStatusPill("📍 GPS OFF", "");
-        if (gpsWaveMarker) { map.removeLayer(gpsWaveMarker); gpsWaveMarker = null; gpsWaveColor = ""; }
+        if (gpsWaveMarker) { map.removeLayer(gpsWaveMarker); gpsWaveMarker = null; gpsWaveSig = ""; }
         if (activeR) publishLiveGpsToCloud(activeR, getEffectiveRoutePosition(activeR, Date.now()).pos, currentHeadingDeg, 5, true, "simulation");
         if (state.role === "vendor") {
           if (vehicleMarker) vehicleMarker.addTo(map);
@@ -805,17 +815,32 @@
       syncVendorOverlays();
     }
 
-    function updateGpsWaveAt(pos, heading = currentHeadingDeg, color = "#dc2626") {
+    async function finishVendorTrip() {
+      const r = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
+      if (!r) return;
+      r.statusMode = "finished";
+      r.updatedAt = Date.now();
+      isMoving = false;
+      const pos = vendorMode === "gps" ? [...state.me] : getEffectiveRoutePosition(r, Date.now()).pos;
+      await writeRouteToCloud(r, true);
+      await publishLiveGpsToCloud(r, pos, currentHeadingDeg, 5, true, vendorMode);
+      syncVendorOverlays();
+      showUiToast("🏁 ගමන අවසන් වුණා — අළු වාහනය (තරංග නැත)", "warn");
+    }
+
+    function updateGpsWaveAt(pos, heading = currentHeadingDeg, color = "#64748b", waves = true) {
       if (vendorMode !== "gps" || state.role !== "vendor") {
-        if (gpsWaveMarker) { map.removeLayer(gpsWaveMarker); gpsWaveMarker = null; gpsWaveColor = ""; }
+        if (gpsWaveMarker) { map.removeLayer(gpsWaveMarker); gpsWaveMarker = null; gpsWaveSig = ""; }
         return;
       }
       const deg = Number.isFinite(Number(heading)) ? Number(heading) : 0;
-      if (!gpsWaveMarker || gpsWaveColor !== color) {
+      const sig = `${color}|${waves ? "W" : "NW"}`;
+      if (!gpsWaveMarker || gpsWaveSig !== sig) {
         if (gpsWaveMarker) map.removeLayer(gpsWaveMarker);
-        gpsWaveColor = color;
+        gpsWaveSig = sig;
         gpsWaveHeadingShown = deg;
-        const html = `<div class="gps-wave-wrap" style="--st-color:${color}"><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-heading-rot" style="transform:rotate(${deg}deg)"><div class="gps-nose-arrow"></div><div class="gps-van-core" style="transform:rotate(${-deg}deg)">🚐</div></div></div>`;
+        const waveCls = waves ? "" : "no-waves";
+        const html = `<div class="gps-wave-wrap ${waveCls}" style="--st-color:${color}"><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-heading-rot" style="transform:rotate(${deg}deg)"><div class="gps-nose-arrow"></div><div class="gps-van-core" style="transform:rotate(${-deg}deg)">🚐</div></div></div>`;
         gpsWaveMarker = L.marker(pos, { interactive: false, zIndexOffset: 850, icon: L.divIcon({ className: "gps-wave-host", html, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map);
       } else {
         gpsWaveMarker.setLatLng(pos);
@@ -852,14 +877,17 @@
 
     function syncVendorOverlays() {
       const r = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
+      const vis = getVendorVisualState(r);
       const nowPos = vendorMode === "gps" ? state.me : (r ? getEffectiveRoutePosition(r, Date.now()).pos : startPos);
-      const statusColor = getStatusColor(r?.statusMode || "approaching");
+      const endBtn = document.getElementById("vendorEndTripBtn");
+      if (endBtn) endBtn.classList.toggle("hidden", !(state.role === "vendor" && vendorMode === "gps" && r && r.statusMode !== "finished"));
+
       if (state.role === "vendor") {
-        updateGpsWaveAt(nowPos, currentHeadingDeg, statusColor);
+        updateGpsWaveAt(nowPos, currentHeadingDeg, vis.color, vis.waves);
         updateScheduleBadgeForRoute(r, nowPos);
         if (vendorMode === "gps" && r && r.coords?.length >= 2) {
           routeLine.setLatLngs(r.coords);
-          routeLine.setStyle({ color: statusColor, weight: 4.5, opacity: 0.72, dashArray: "8,8" }).addTo(map);
+          routeLine.setStyle({ color: vis.color, weight: 4.5, opacity: 0.72, dashArray: "8,8" }).addTo(map);
         } else if (vendorMode === "gps" && !r) {
           map.removeLayer(routeLine);
         }
@@ -869,10 +897,10 @@
           if (vehicleMarker) { vehicleMarker.setLatLng(eff.pos); vehicleMarker.setIcon(makeVehicleIcon(r.gpsHeading || currentHeadingDeg)); }
           if (routeLine && !hasStartedDriving) {
             routeLine.setLatLngs(r.coords);
-            routeLine.setStyle({ color: statusColor, dashArray: null }).addTo(map);
+            routeLine.setStyle({ color: vis.color, dashArray: null }).addTo(map);
           }
         }
-        updateDiagPill(`DIAG: ${vendorMode.toUpperCase()} · hdg=${Math.round(currentHeadingDeg)}° · route=${r ? (r.routeName||r.id) : "none"} · pos=${nowPos[0].toFixed(4)},${nowPos[1].toFixed(4)}`);
+        updateDiagPill(`DIAG: ${vendorMode.toUpperCase()} · ${vis.label} · hdg=${Math.round(currentHeadingDeg)}° · route=${r ? (r.routeName||r.id) : "none"}`);
       }
     }
 
@@ -1006,7 +1034,7 @@
 
         if (needMetaRebuild) {
           (routeLinesMap.get(r.id)||[]).forEach(l => map.removeLayer(l));
-          if (!isGpsLive) {
+          if (!isGpsLive && !isFin) {
             routeLinesMap.set(r.id, normalizeSegments(r.segments ?? r.segmentsJson, r.coords).map(s => L.polyline(s.coords, { color: s.unmapped ? "#f59e0b" : color, weight: r.id === state.selectedId ? 6 : 4.5, opacity: 0.9, dashArray: s.unmapped ? "8,8" : null }).addTo(map)));
           } else {
             routeLinesMap.set(r.id, []);
@@ -1014,21 +1042,22 @@
         }
 
         let tether = tetherLinesMap.get(r.id);
-        if (!tether) { tether = L.polyline([vanPos, isGpsLive ? vanPos : nearest.pt], { color, weight: 2.5, dashArray: "9,9", opacity: 0.85, className: isApp ? "flow-dash" : "" }).addTo(map); tetherLinesMap.set(r.id, tether); }
-        else { tether.setLatLngs([vanPos, isGpsLive ? vanPos : nearest.pt]); tether.setStyle({ color, className: isApp ? "flow-dash" : "" }); }
+        if (!tether) { tether = L.polyline([vanPos, isGpsLive ? vanPos : nearest.pt], { color, weight: 2.5, dashArray: "9,9", opacity: isFin ? 0 : 0.85, className: isApp ? "flow-dash" : "" }).addTo(map); tetherLinesMap.set(r.id, tether); }
+        else { tether.setLatLngs([vanPos, isGpsLive ? vanPos : nearest.pt]); tether.setStyle({ color, opacity: isFin ? 0 : 0.85, className: isApp ? "flow-dash" : "" }); }
 
         const deg = Number.isFinite(Number(r.gpsHeading)) ? Number(r.gpsHeading) : 0;
-        const ringsHtml = isGpsLive ? `<div class="van-gps-rings"><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div></div>` : "";
+        const showWaves = isGpsLive && !isFin;
+        const ringsHtml = showWaves ? `<div class="van-gps-rings"><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div></div>` : "";
         const noseHtml = isGpsLive ? `<div class="van-nose"></div>` : "";
         const roundsLine = Array.isArray(r.rounds) && r.rounds.length ? `<span class="van-src-tag">${r.rounds.map(rd=>rd.time).join(" · ")}</span>` : "";
-        const srcBadge = isGpsLive ? `<span class="van-src-tag gps">📡 GPS LIVE ${eff.ageSec}s</span>` : `<span class="van-src-tag">SIM ${eff.ageSec}s</span>`;
+        const srcBadge = isFin ? `<span class="van-src-tag">FINISHED</span>` : (isGpsLive ? `<span class="van-src-tag gps">📡 GPS LIVE ${eff.ageSec}s</span>` : `<span class="van-src-tag">SIM ${eff.ageSec}s</span>`);
         const iconHtml = `<div class="van-wrap" style="--st-color:${color}"><div class="van-heading-rot" style="transform:rotate(${deg}deg)">${ringsHtml}${noseHtml}<div class="van-badge ${stCls}" style="transform:rotate(${-deg}deg)">🚐</div></div><span class="van-name-tag ${stCls}">${r.routeName||r.name}</span>${srcBadge}${roundsLine}</div>`;
         let vanM = vanMarkersMap.get(r.id);
         if (!vanM) { vanM = L.marker(vanPos, { icon: L.divIcon({ className: "van-marker-host", html: iconHtml, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map); vanM.on("click", () => { state.selectedId = r.id; refreshCustomer(true); }); vanMarkersMap.set(r.id, vanM); }
         else { vanM.setLatLng(vanPos); vanM.setIcon(L.divIcon({ className: "van-marker-host", html: iconHtml, iconSize:[0,0], iconAnchor:[0,0] })); }
 
         let noteM = noteMarkersMap.get(r.id);
-        if (r.note) {
+        if (r.note && !isFin) {
           if (!noteM) { noteM = L.marker(vanPos, { interactive: false, icon: L.divIcon({ className: "note-host", html: `<div class="customer-note-badge">📝 ${r.note}</div>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map); noteMarkersMap.set(r.id, noteM); }
           else noteM.setLatLng(vanPos);
         } else if (noteM) { map.removeLayer(noteM); noteMarkersMap.delete(r.id); }
@@ -1041,7 +1070,7 @@
         const activeAl = getActiveAlarmForRoute(r.id);
         if (activeAl && isApp && distToDot <= activeAl.meters) { activeAl.fired = true; startRingingAlarm(r, activeAl, distToDot); }
         const inRange = nearest.dist <= rangeM;
-        if (inRange) planeParts.push({ r, nearest, color });
+        if (inRange && !isFin) planeParts.push({ r, nearest, color });
         if (inRange || isApp || isSch || isFin) {
           let sign = ""; if (isApp && r.prevDistToDot !== null && distToDot > r.prevDistToDot + 8) sign = "+";
           r.prevDistToDot = distToDot;
@@ -1051,7 +1080,7 @@
           else smoothEta = smoothEta + (rawEtaSec - smoothEta) * (1 - Math.exp(-3.0 * Math.max(0.008, lastFrameDt)));
           etaSmoothMap.set(r.id, smoothEta);
           const roundsText = Array.isArray(r.rounds) && r.rounds.length ? r.rounds.map(rd=>rd.time).join("/") : r.selectedTime;
-          cardItems.push({ r, isFin, isSch, isApp, eff, clockText: isFin ? `හෙට ${roundsText}` : (isSch ? `අද ${roundsText}` : fmtClock(smoothEta, sign)), subText: isFin ? fmtDist(nearest.dist) : `${sign}${distToDot}m · ${eff.source.toUpperCase()} ${eff.ageSec}s` });
+          cardItems.push({ r, isFin, isSch, isApp, eff, clockText: isFin ? `අවසන්` : (isSch ? `අද ${roundsText}` : fmtClock(smoothEta, sign)), subText: isFin ? fmtDist(nearest.dist) : `${sign}${distToDot}m · ${eff.source.toUpperCase()} ${eff.ageSec}s` });
         }
       }
       setGpsStatusPill(anyGpsLive ? "📡 VENDOR GPS LIVE" : "📍 GPS OFF", anyGpsLive ? "on" : "");
@@ -1182,13 +1211,14 @@
           const last = autoTrail[autoTrail.length-1]; if (!last || distM(last, pt) >= 3) { autoTrail.push(pt); autoGpsLine.setLatLngs(autoTrail); }
           if (meMarker && state.role === "customer") meMarker.setLatLng(pt);
           const activeR = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
-          updateGpsWaveAt(pt, currentHeadingDeg, getStatusColor(activeR?.statusMode || "approaching"));
+          const vis = getVendorVisualState(activeR);
+          updateGpsWaveAt(pt, currentHeadingDeg, vis.color, vis.waves);
           if (activeR) {
             updateScheduleBadgeForRoute(activeR, pt);
             publishLiveGpsToCloud(activeR, pt, currentHeadingDeg, acc, false, "gps");
           }
           map.panTo(pt);
-          updateDiagPill(`DIAG: GPS ±${acc}m hdg ${Math.round(currentHeadingDeg)}° · ${pt[0].toFixed(4)},${pt[1].toFixed(4)}`);
+          updateDiagPill(`DIAG: GPS ±${acc}m ${vis.label} hdg ${Math.round(currentHeadingDeg)}°`);
         }, err => {
           setGpsStatusPill(`⚠️ GPS ERR: ${err.code}`, "err");
           updateDiagPill(`DIAG: GPS err ${err.message}`);
@@ -1228,8 +1258,9 @@
           autoGpsLine.addTo(map);
           const activeR = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
           if (activeR?.coords?.length >= 2) {
+            const vis = getVendorVisualState(activeR);
             routeLine.setLatLngs(activeR.coords);
-            routeLine.setStyle({ color: getStatusColor(activeR.statusMode), weight: 4.5, opacity: 0.72, dashArray: "8,8" }).addTo(map);
+            routeLine.setStyle({ color: vis.color, weight: 4.5, opacity: vis.state === "finished" ? 0.35 : 0.72, dashArray: "8,8" }).addTo(map);
           } else {
             map.removeLayer(routeLine);
           }
@@ -1238,7 +1269,7 @@
       } else {
         if (meMarker) meMarker.addTo(map);
         if (vehicleMarker) map.removeLayer(vehicleMarker); if (startMarker) map.removeLayer(startMarker); if (endMarker) map.removeLayer(endMarker);
-        if (gpsWaveMarker) { map.removeLayer(gpsWaveMarker); gpsWaveMarker = null; gpsWaveColor = ""; }
+        if (gpsWaveMarker) { map.removeLayer(gpsWaveMarker); gpsWaveMarker = null; gpsWaveSig = ""; }
         if (scheduleBadgeMarker) { map.removeLayer(scheduleBadgeMarker); scheduleBadgeMarker = null; }
         map.removeLayer(routeLine); map.removeLayer(autoGpsLine); turnArrowsLayer.clearLayers(); unmappedLayerGroup.clearLayers();
         if (state.hasPin) pinMarker.addTo(map); rangeCircle.addTo(map); refreshCustomer(true);
