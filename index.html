@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.4 Fixed</title>
+  <title>ChoonPaan Radar — v4.5 Clean State</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -49,7 +49,6 @@
     }
     .gps-status-pill { color: #cbd5e1; border: 1px solid rgba(255,255,255,0.18); }
     .gps-status-pill.on { background: #16a34a; color: #fff; }
-    .gps-status-pill.err { background: #dc2626; color: #fff; }
     .diag-pill { font-family: ui-monospace, Consolas, monospace; color: #86efac; }
 
     /* Top HUD */
@@ -189,7 +188,7 @@
     .bell-btn.scheduled-blue { background: #2563eb; }
     .bell-btn.finished-grey { background: #64748b; }
 
-    /* Crisp dashed tether & airplane path (no blurry white halo/ball) */
+    /* Crisp dashed tether & airplane path */
     .flow-dash { stroke-dasharray: 8, 8; animation: flowMove 0.9s linear infinite; }
     @keyframes flowMove { to { stroke-dashoffset: -16; } }
 
@@ -247,7 +246,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.4-fixed</span>
+      <span class="welcome-ver">v4.5-clean-state</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -399,7 +398,8 @@
     };
     const STORAGE_KEY = "choonpaan_shared_routes_v7", START_POS = [7.2946, 80.4495];
     const RANGE_STEPS = [0, 500, 1000, 1500, 2000, 3000, 5000, 7500, 10000];
-    const LIVE_GPS_MAX_AGE_MS = 300000, IDLE_GPS_MAX_AGE_MS = 25000, RELOCATE_RESET_METERS = 50;
+    const LIVE_HEARTBEAT_MS = 45000; // Active live trip must have a recent RTDB/GPS heartbeat
+    const IDLE_GPS_MAX_AGE_MS = 25000, RELOCATE_RESET_METERS = 50;
 
     const STATUS_LINE_COLORS = {
       approaching: "#dc2626", // රතු (Live)
@@ -416,9 +416,9 @@
     let map, meMarker, pinMarker, rangeCircle, turnArrowsLayer, unmappedLayerGroup, vehicleMarker, gpsWaveMarker, gpsWaveSig = "", scheduleBadgeMarker, startMarker, routeLine, autoGpsLine;
     let planePathMarkers = [], clusterRegistry = [], lastPlaneSig = "";
     let lastFrame = performance.now(), lastFrameDt = 0.016, currentHeadingDeg = 0, smoothedHeadingDeg = 0, gpsSpeedMps = 0, gpsWatchId = null, autoRecording = false, compassAttached = false;
-    let isMoving = false, unmappedMode = false, manualTrail = [], startPos = [...START_POS];
+    let isMoving = false, simDir = 1, simTraveled = 0, unmappedMode = false, manualTrail = [], startPos = [...START_POS];
     const vanMarkersMap = new Map(), vanIconSigMap = new Map(), tetherLinesMap = new Map(), bellLinkLinesMap = new Map(), routeLinesMap = new Map(), clusterMarkersMap = new Map();
-    let vendorIdlePresence = null, lastEndedPos = null, uiToastTimer = null, lastHeadingPublishMs = 0;
+    let vendorIdlePresence = null, lastEndedPos = null, uiToastTimer = null, lastHeadingPublishMs = 0, lastRtdbPublishMs = 0;
 
     function fmtAmPmFrom24(hhmm) {
       const [h, m] = String(hhmm || "08:00").split(":").map(Number);
@@ -444,7 +444,7 @@
       r.totalDist = sum;
     }
     function posAtDistance(r, d) {
-      if (!r.coords?.length) return START_POS;
+      if (!r.coords?.length) return startPos;
       if (!r.totalDist) return r.coords[0];
       const dist = Math.max(0, Math.min(r.totalDist, d));
       let i = 0; while (i < r.segDist.length-2 && r.segDist[i+1] < dist) i++;
@@ -478,7 +478,7 @@
         if (now - lastHeadingPublishMs > 400 && rtdbEnabled && rtdb) {
           lastHeadingPublishMs = now;
           const activeR = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
-          if (activeR) rtdb.ref(`live/${activeR.id}/heading`).set(currentHeadingDeg).catch(() => {});
+          if (activeR && vendorMode === "gps") rtdb.ref(`live/${activeR.id}/heading`).set(currentHeadingDeg).catch(() => {});
           else if (vendorMode === "gps") rtdb.ref("live/_vendor_idle/heading").set(currentHeadingDeg).catch(() => {});
         }
       }
@@ -533,7 +533,6 @@
       );
     }
 
-    // FIX: Never collapse to 0-length when GPS live; draw from vanPos to nearest route pt (or originPt if no route)
     function syncTetherDashedLine(routeId, vanPos, nearestPt, originPt, statusMode) {
       const color = getLineColorForStatus(statusMode);
       const targetPt = nearestPt || originPt;
@@ -555,13 +554,19 @@
       }
     }
 
+    // Strict heartbeat check so stale Firestore records never falsely show red LIVE before Vendor opens
+    function hasRecentLiveHeartbeat(r, nowMs) {
+      if (!r || r.paused) return false;
+      const hb = Number(r.liveHeartbeatAt || 0);
+      return hb > 0 && (nowMs - hb) <= LIVE_HEARTBEAT_MS;
+    }
+
     function resolveCustomerStatus(r, nowMs = Date.now()) {
       if (!r || r._isIdlePresence) return "idle";
       if (r.statusMode === "finished") return "finished";
       if (r.statusMode === "scheduled") return "scheduled";
       if (r.statusMode === "approaching") {
-        const fresh = (nowMs - Number(r.localReceivedAt || r.gpsUpdatedAt || r.updatedAt || 0)) <= LIVE_GPS_MAX_AGE_MS;
-        if (r.tripStarted === true && fresh && !r.paused) return "approaching";
+        if (r.tripStarted === true && hasRecentLiveHeartbeat(r, nowMs)) return "approaching";
         return "idle";
       }
       return "idle";
@@ -651,28 +656,31 @@
     async function onPickRouteForTrip(routeId) {
       document.getElementById("routePickerModal").classList.add("hidden");
       const r = state.routes.find(x => x.id === routeId); if (!r) return;
-      activeRouteId = r.id; state.selectedId = r.id; lastEndedPos = null;
+      activeRouteId = r.id; state.selectedId = r.id; lastEndedPos = null; simTraveled = 0; simDir = 1;
       buildMetrics(r);
-      const basePos = vendorMode === "gps" ? [...state.me] : (r.coords?.[0] || [...state.me]);
+      const basePos = vendorMode === "gps" ? [...state.me] : (r.coords?.[0] || [...startPos]);
+      startPos = [...basePos];
       r.statusMode = pendingTripMode; r.tripStarted = pendingTripMode === "approaching";
-      r.paused = false; r.liveLat = basePos[0]; r.liveLng = basePos[1]; r.updatedAt = Date.now();
+      r.paused = false; r.liveLat = basePos[0]; r.liveLng = basePos[1]; r.liveMode = vendorMode === "gps" ? "gps" : "simulation";
+      r.liveHeartbeatAt = Date.now(); r.updatedAt = Date.now();
       syncSwitchButtons();
       await writeRouteToCloud(r);
-      await publishLiveGpsToCloud(r, basePos, currentHeadingDeg, 5, true, vendorMode);
+      await publishLiveGpsToCloud(r, basePos, currentHeadingDeg, 5, true, r.liveMode);
       await publishVendorVisibility();
       if (pendingTripMode === "scheduled" || pendingTripMode === "finished") openMultiRoundsModal(r);
-      else { isMoving = true; syncVendorOverlays(); }
+      else { isMoving = true; document.getElementById("btnGoPause").textContent = "❚❚ Pause"; syncVendorOverlays(); }
     }
 
     async function finishVendorTrip() {
       const r = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
-      const endPt = vendorMode === "gps" ? [...state.me] : (r?.liveLat ? [r.liveLat, r.liveLng] : [...state.me]);
-      lastEndedPos = endPt;
+      const endPt = vendorMode === "gps" ? [...state.me] : (r?.liveLat ? [r.liveLat, r.liveLng] : [...startPos]);
+      lastEndedPos = endPt; isMoving = false;
+      document.getElementById("btnGoPause").textContent = "▶ Go";
       if (r) {
         r.statusMode = "finished"; r.tripStarted = false; r.paused = false; r.liveLat = endPt[0]; r.liveLng = endPt[1]; r.updatedAt = Date.now();
         if (!r.rounds?.length) r.rounds = [{ label: "1", time: "07:30" }, { label: "2", time: "15:30" }];
         await writeRouteToCloud(r);
-        if (rtdbEnabled && rtdb) await rtdb.ref(`live/${r.id}`).set({ mode: vendorMode, lat: endPt[0], lng: endPt[1], heading: currentHeadingDeg, statusMode: "finished", tripStarted: false, paused: false, ts: Date.now() }).catch(() => {});
+        if (rtdbEnabled && rtdb) await rtdb.ref(`live/${r.id}`).set({ mode: vendorMode === "gps" ? "gps" : "simulation", lat: endPt[0], lng: endPt[1], heading: currentHeadingDeg, statusMode: "finished", tripStarted: false, paused: false, ts: Date.now() }).catch(() => {});
       }
       if (rtdbEnabled && rtdb) await rtdb.ref("live/_vendor_idle").remove().catch(() => {});
       vendorIdlePresence = null;
@@ -721,16 +729,37 @@
       const st = r ? resolveCustomerStatus(r, Date.now()) : "idle";
       const color = getLineColorForStatus(st);
       const waves = st !== "finished";
-      const nowPos = vendorMode === "gps" ? state.me : (r?.liveLat ? [r.liveLat, r.liveLng] : startPos);
+      const nowPos = vendorMode === "gps" ? state.me : (r?.coords?.length ? posAtDistance(r, simTraveled) : startPos);
+
       document.getElementById("vendorEndTripBtn").classList.toggle("hidden", !(state.role === "vendor" && vendorMode === "gps" && r && st !== "finished"));
-      if (state.role === "vendor") {
+      document.getElementById("btnUturn").disabled = !(r && r.coords?.length >= 2);
+      document.getElementById("manualStatus").textContent = r
+        ? `${isMoving ? "▶ Moving" : "❚❚ Paused"} · ${r.routeName || r.bakery} (${Math.round(simTraveled)}m)`
+        : "මාර්ගයක් තෝරන්න හෝ වාහනය ඇදගන්න";
+
+      if (state.role !== "vendor") return;
+
+      if (vendorMode === "gps") {
+        map.removeLayer(vehicleMarker);
+        map.removeLayer(startMarker);
         updateGpsWaveAt(nowPos, currentHeadingDeg, color, waves);
-        updateScheduleBadgeForRoute(r, nowPos);
-        if (routeLineVisible && r?.coords?.length >= 2) {
-          routeLine.setLatLngs(r.coords);
-          routeLine.setStyle({ color, weight: 4.5, opacity: st === "finished" ? 0.35 : 0.78, dashArray: vendorMode === "gps" ? "8,8" : null }).addTo(map);
-        } else map.removeLayer(routeLine);
+      } else {
+        if (gpsWaveMarker) { map.removeLayer(gpsWaveMarker); gpsWaveMarker = null; gpsWaveSig = ""; }
+        if (vendorVanVisible && r) {
+          vehicleMarker.setLatLng(nowPos).addTo(map);
+          if (r.coords?.length) startMarker.setLatLng(r.coords[0]).addTo(map);
+          else map.removeLayer(startMarker);
+        } else {
+          map.removeLayer(vehicleMarker);
+          map.removeLayer(startMarker);
+        }
       }
+
+      updateScheduleBadgeForRoute(r, nowPos);
+      if (routeLineVisible && r?.coords?.length >= 2) {
+        routeLine.setLatLngs(r.coords);
+        routeLine.setStyle({ color, weight: 4.5, opacity: st === "finished" ? 0.35 : 0.78, dashArray: vendorMode === "gps" ? "8,8" : null }).addTo(map);
+      } else map.removeLayer(routeLine);
     }
 
     function getCustomerRoutesToRender(nowMs) {
@@ -739,14 +768,17 @@
         if (!modeVisible[st]) return false;
         if (r.vis && r.vis.vanVisible === false) return false;
         const isGps = r.liveMode === "gps";
-        if (customerViewMode === "gps" && !isGps && st === "approaching") return false;
-        if (customerViewMode === "sim" && isGps && st === "approaching") return false;
-        if (st === "approaching" || st === "scheduled") return !r.paused;
+        if (st === "approaching") {
+          if (customerViewMode === "gps" && !isGps) return false;
+          if (customerViewMode === "sim" && isGps) return false;
+          return !r.paused;
+        }
+        if (st === "scheduled") return !r.paused;
         if (st === "finished") return !(lastEndedPos && r.liveLat && distM(lastEndedPos, [r.liveLat, r.liveLng]) > RELOCATE_RESET_METERS);
         return false;
       });
       if (list.length) return list;
-      if (customerViewMode !== "sim" && vendorIdlePresence && vendorVanVisible && (nowMs - Number(vendorIdlePresence.localReceivedAt || 0)) <= IDLE_GPS_MAX_AGE_MS) return [vendorIdlePresence];
+      if (customerViewMode !== "sim" && vendorIdlePresence && vendorVanVisible && (nowMs - Number(vendorIdlePresence.liveHeartbeatAt || 0)) <= IDLE_GPS_MAX_AGE_MS) return [vendorIdlePresence];
       return [];
     }
 
@@ -764,12 +796,11 @@
       let anyGpsLive = false;
 
       for (const r of routesToShow) {
+        const st = resolveCustomerStatus(r, nowMs);
         const hasLive = Number.isFinite(Number(r.liveLat)) && Number.isFinite(Number(r.liveLng));
-        const ageSec = Math.max(0, Math.round((nowMs - Number(r.localReceivedAt || r.gpsUpdatedAt || nowMs)) / 1000));
-        const isGpsLive = hasLive && r.liveMode === "gps" && !r.paused && ageSec <= 300;
+        const isGpsLive = hasLive && r.liveMode === "gps" && st === "approaching";
         if (isGpsLive) anyGpsLive = true;
         const vanPos = hasLive ? [Number(r.liveLat), Number(r.liveLng)] : posAtDistance(r, Number(r.traveled) || 0);
-        const st = resolveCustomerStatus(r, nowMs);
         const color = getLineColorForStatus(st);
         const hasRouteCoords = Array.isArray(r.coords) && r.coords.length >= 2;
         const nearest = hasRouteCoords ? nearestPointOnRoute(r, originPt) : { pt: originPt, dist: distM(originPt, vanPos) };
@@ -780,7 +811,6 @@
           routeLinesMap.set(r.id, showRoute ? [L.polyline(r.coords, { color, weight: 4.5, opacity: st === "finished" ? 0.35 : 0.85, dashArray: st === "finished" ? "6,8" : null }).addTo(map)] : []);
         }
 
-        // Tether dashed line: works for BOTH GPS live and Simulation across all 3 colors
         syncTetherDashedLine(r.id, vanPos, hasRouteCoords ? nearest.pt : originPt, originPt, st);
 
         const deg = Number(r.gpsHeading) || 0;
@@ -869,7 +899,7 @@
         }
         const idle = liveMap._vendor_idle;
         if (idle && idle.paused !== true && Number.isFinite(Number(idle.lat)) && (now - Number(idle.ts || 0)) <= IDLE_GPS_MAX_AGE_MS) {
-          vendorIdlePresence = { id: "_vendor_idle", routeName: "වෙළෙන්දා", bakery: "GPS", name: "Standby", statusMode: "idle", liveMode: "gps", liveLat: Number(idle.lat), liveLng: Number(idle.lng), gpsHeading: Number(idle.heading) || 0, localReceivedAt: now, coords: [], _isIdlePresence: true };
+          vendorIdlePresence = { id: "_vendor_idle", routeName: "වෙළෙන්දා", bakery: "GPS", name: "Standby", statusMode: "idle", liveMode: "gps", liveLat: Number(idle.lat), liveLng: Number(idle.lng), gpsHeading: Number(idle.heading) || 0, liveHeartbeatAt: Number(idle.ts || now), coords: [], _isIdlePresence: true };
         } else vendorIdlePresence = null;
 
         Object.keys(liveMap).forEach(k => {
@@ -877,14 +907,15 @@
           const r = state.routes.find(x => x.id === k);
           const item = liveMap[k];
           if (r && item && Number.isFinite(Number(item.lat))) {
+            const ts = Number(item.ts || 0);
             r.liveLat = Number(item.lat); r.liveLng = Number(item.lng);
             r.gpsHeading = Number(item.heading) || 0;
             r.statusMode = item.statusMode || r.statusMode;
             r.tripStarted = item.tripStarted === true;
             r.paused = item.paused === true;
-            r.liveMode = item.mode || "gps";
+            r.liveMode = item.mode || "simulation";
             r.vis = item.vis || r.vis;
-            r.gpsUpdatedAt = Number(item.ts || now); r.localReceivedAt = now;
+            r.liveHeartbeatAt = ts > 0 ? ts : 0;
           }
         });
         syncVendorOverlays(); refreshCustomer(true);
@@ -904,7 +935,14 @@
             const data = { id: d.id, ...d.data() };
             const prev = byId.get(d.id);
             buildMetrics(data);
-            return { ...data, liveLat: prev?.liveLat ?? data.liveLat, liveLng: prev?.liveLng ?? data.liveLng, gpsHeading: prev?.gpsHeading ?? data.gpsHeading, liveMode: prev?.liveMode ?? data.liveMode, localReceivedAt: prev?.localReceivedAt || Date.now() };
+            return {
+              ...data,
+              liveLat: prev?.liveLat ?? null,
+              liveLng: prev?.liveLng ?? null,
+              gpsHeading: prev?.gpsHeading ?? 0,
+              liveMode: prev?.liveMode ?? "simulation",
+              liveHeartbeatAt: prev?.liveHeartbeatAt ?? 0
+            };
           });
           document.getElementById("syncPill").textContent = `Sync: RTDB Live (${state.routes.length}/${totalDocsCount})`;
           syncVendorOverlays(); refreshCustomer(true);
@@ -922,6 +960,8 @@
     async function publishLiveGpsToCloud(routeItem, pt, heading, acc, force, mode) {
       if (!rtdbEnabled || !rtdb) return;
       const now = Date.now();
+      if (!force && now - lastRtdbPublishMs < 1500) return;
+      lastRtdbPublishMs = now;
       if (!routeItem) {
         if (mode === "gps") await rtdb.ref("live/_vendor_idle").set({ mode: "gps", lat: pt[0], lng: pt[1], heading, accuracy: acc || 10, statusMode: "idle", paused: false, ts: now }).catch(() => {});
         return;
@@ -932,6 +972,8 @@
     function toggleVendorSimGpsMode() {
       requestCompassPermission();
       vendorMode = vendorMode === "simulation" ? "gps" : "simulation";
+      isMoving = false;
+      document.getElementById("btnGoPause").textContent = "▶ Go";
       const btn = document.getElementById("vendorModeToggleBtn");
       if (vendorMode === "gps") { btn.textContent = "📡 GPS"; btn.className = "chip gps-mode"; startAutoGps(); }
       else { btn.textContent = "🚗 Simulation"; btn.className = "chip sim-mode"; stopAutoGps(); if (gpsWaveMarker) { map.removeLayer(gpsWaveMarker); gpsWaveMarker = null; gpsWaveSig = ""; } }
@@ -984,8 +1026,6 @@
         clusterMarkersMap.forEach(m => map.removeLayer(m)); clusterMarkersMap.clear();
         clearPlanePaths();
         map.removeLayer(rangeCircle);
-        if (vendorMode === "simulation" && vendorVanVisible) { vehicleMarker.addTo(map); startMarker.addTo(map); }
-        else { map.removeLayer(vehicleMarker); map.removeLayer(startMarker); }
       } else {
         if (gpsWaveMarker) { map.removeLayer(gpsWaveMarker); gpsWaveMarker = null; gpsWaveSig = ""; }
         if (scheduleBadgeMarker) { map.removeLayer(scheduleBadgeMarker); scheduleBadgeMarker = null; }
@@ -1001,7 +1041,7 @@
     function closeModals() { ["routePickerModal","multiRoundsModal","saveRouteModal","clusterModal","alarmModal"].forEach(id => document.getElementById(id).classList.add("hidden")); }
     function openSaveRouteModal() { document.getElementById("menuDrawer").classList.add("hidden"); document.getElementById("saveRouteModal").classList.remove("hidden"); }
     async function saveVendorRoute() {
-      const coords = manualTrail.length >= 2 ? manualTrail : [state.me, [state.me[0] + 0.002, state.me[1] + 0.002]];
+      const coords = manualTrail.length >= 2 ? manualTrail : [startPos, [startPos[0] + 0.002, startPos[1] + 0.002]];
       const r = { id: "r_" + Date.now(), routeName: document.getElementById("inpRouteName").value.trim() || `පාර #${state.routes.length + 1}`, bakery: document.getElementById("inpBakery").value.trim() || "බේකරි", name: document.getElementById("inpDriver").value.trim() || "රියදුරු", phone: document.getElementById("inpPhone").value.trim() || "0770000000", slots: ["07:30 AM", "03:30 PM"], rounds: [{ label: "1", time: "07:30" }, { label: "2", time: "15:30" }], statusMode: "scheduled", coords };
       buildMetrics(r); state.routes.push(r); activeRouteId = r.id; await writeRouteToCloud(r); closeModals(); syncVendorOverlays();
     }
@@ -1011,8 +1051,8 @@
     function centerMe() { state.hasPin = false; map.removeLayer(pinMarker); map.setView(state.me, 15); refreshCustomer(true); }
     function toggleRun() { state.running = !state.running; document.getElementById("runBtn").textContent = state.running ? "▶ Live" : "❚❚ Pause"; }
     function saveSlotAlarm() { document.getElementById("alarmModal").classList.add("hidden"); }
-    function toggleManualGo() { isMoving = !isMoving; document.getElementById("btnGoPause").textContent = isMoving ? "❚❚ Pause" : "▶ Go"; }
-    function triggerUturn() {}
+    function toggleManualGo() { isMoving = !isMoving; document.getElementById("btnGoPause").textContent = isMoving ? "❚❚ Pause" : "▶ Go"; syncVendorOverlays(); }
+    function triggerUturn() { simDir *= -1; showUiToast(simDir > 0 ? "↪ Forward" : "↩ Reverse"); }
     function toggleUnmappedMode() { unmappedMode = !unmappedMode; document.getElementById("btnUnmappedToggle").textContent = unmappedMode ? "🛣️ ON" : "🛣️ OFF"; }
 
     function initMap() {
@@ -1025,6 +1065,18 @@
       pinMarker = L.marker(state.pin, { interactive: false, icon: L.divIcon({ className: "", html: `<div class="pin-wrap"><div class="pin-core"></div></div>`, iconSize:[24,24], iconAnchor:[12,12] }) });
       rangeCircle = L.circle(getOriginPt(), { radius: RANGE_STEPS[state.rangeIdx], color: "#0f172a", weight: 1.4, dashArray: "6,8", fillOpacity: 0.04 }).addTo(map);
       vehicleMarker = L.marker(startPos, { draggable: true, icon: L.divIcon({ className: "veh-host", html: `<div class="veh-wrap"><div class="veh-body">🚐</div></div>`, iconSize:[0,0], iconAnchor:[0,0] }) });
+      vehicleMarker.on("dragend", () => {
+        const ll = vehicleMarker.getLatLng();
+        startPos = [ll.lat, ll.lng];
+        manualTrail.push([...startPos]);
+        const r = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
+        if (r && r.coords?.length) {
+          r.coords[0] = [...startPos];
+          buildMetrics(r);
+          simTraveled = 0;
+        }
+        syncVendorOverlays();
+      });
       startMarker = L.marker(startPos, { interactive: false, icon: L.divIcon({ className: "flag-host", html: `<div class="flag-pin">🚩 Start</div>`, iconSize:[0,0], iconAnchor:[0,0] }) });
       map.on("click", (e) => {
         document.getElementById("menuDrawer").classList.add("hidden");
@@ -1037,8 +1089,21 @@
       applyRoleVisibility();
       requestAnimationFrame(loop);
     }
+
     function loop(now) {
       lastFrameDt = Math.min(0.25, (now - lastFrame) / 1000); lastFrame = now;
+      if (state.role === "vendor" && vendorMode === "simulation" && isMoving) {
+        const r = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
+        if (r && r.totalDist > 0) {
+          simTraveled += simDir * 14 * lastFrameDt;
+          if (simTraveled >= r.totalDist) { simTraveled = r.totalDist; simDir = -1; }
+          if (simTraveled <= 0) { simTraveled = 0; simDir = 1; }
+          const pt = posAtDistance(r, simTraveled);
+          r.liveLat = pt[0]; r.liveLng = pt[1]; r.liveMode = "simulation"; r.liveHeartbeatAt = Date.now();
+          publishLiveGpsToCloud(r, pt, currentHeadingDeg, 10, false, "simulation");
+          syncVendorOverlays();
+        }
+      }
       if (state.running && state.role === "customer") refreshCustomer(false);
       requestAnimationFrame(loop);
     }
