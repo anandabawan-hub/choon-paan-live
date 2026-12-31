@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.3 Full</title>
+  <title>ChoonPaan Radar — v4.4 Fixed</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -189,19 +189,22 @@
     .bell-btn.scheduled-blue { background: #2563eb; }
     .bell-btn.finished-grey { background: #64748b; }
 
-    /* Dashed tether & airplane path (no white ball/pill) */
+    /* Crisp dashed tether & airplane path (no blurry white halo/ball) */
     .flow-dash { stroke-dasharray: 8, 8; animation: flowMove 0.9s linear infinite; }
     @keyframes flowMove { to { stroke-dashoffset: -16; } }
 
     .plane-seg-icon {
-      display: grid; place-items: center; font-size: 13px; font-weight: 900;
-      text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff;
+      display: grid; place-items: center;
+      font-size: 14px; font-weight: 900; line-height: 1;
+      transform: translate(-50%, -50%);
+      filter: drop-shadow(0 0 1px #0f172a);
       pointer-events: none;
     }
     .plane-gap-label {
-      font-size: 10.5px; font-weight: 900; white-space: nowrap;
+      font-size: 11px; font-weight: 900; line-height: 1; white-space: nowrap;
+      transform: translate(-50%, -50%);
       background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important;
-      text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff;
+      filter: drop-shadow(0 0 1px #0f172a);
       pointer-events: none;
     }
 
@@ -244,7 +247,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.3-full</span>
+      <span class="welcome-ver">v4.4-fixed</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -396,7 +399,6 @@
     };
     const STORAGE_KEY = "choonpaan_shared_routes_v7", START_POS = [7.2946, 80.4495];
     const RANGE_STEPS = [0, 500, 1000, 1500, 2000, 3000, 5000, 7500, 10000];
-    const CLIENT_ID = "c_" + Math.random().toString(36).slice(2, 9);
     const LIVE_GPS_MAX_AGE_MS = 300000, IDLE_GPS_MAX_AGE_MS = 25000, RELOCATE_RESET_METERS = 50;
 
     const STATUS_LINE_COLORS = {
@@ -412,7 +414,7 @@
     let vendorVanVisible = true, routeLineVisible = true;
     const modeVisible = { approaching: true, scheduled: true, finished: true };
     let map, meMarker, pinMarker, rangeCircle, turnArrowsLayer, unmappedLayerGroup, vehicleMarker, gpsWaveMarker, gpsWaveSig = "", scheduleBadgeMarker, startMarker, routeLine, autoGpsLine;
-    let planePathMarkers = [], clusterRegistry = [], lastPlaneSig = "", activeAlarmKey = null, activeAlarmMeters = 250;
+    let planePathMarkers = [], clusterRegistry = [], lastPlaneSig = "";
     let lastFrame = performance.now(), lastFrameDt = 0.016, currentHeadingDeg = 0, smoothedHeadingDeg = 0, gpsSpeedMps = 0, gpsWatchId = null, autoRecording = false, compassAttached = false;
     let isMoving = false, unmappedMode = false, manualTrail = [], startPos = [...START_POS];
     const vanMarkersMap = new Map(), vanIconSigMap = new Map(), tetherLinesMap = new Map(), bellLinkLinesMap = new Map(), routeLinesMap = new Map(), clusterMarkersMap = new Map();
@@ -450,7 +452,7 @@
       return [r.coords[i][0] + (r.coords[i+1][0]-r.coords[i][0])*t, r.coords[i][1] + (r.coords[i+1][1]-r.coords[i][1])*t];
     }
     function nearestPointOnRoute(r, target) {
-      if (!r.coords?.length) return { pt: state.me, dist: 0 };
+      if (!r.coords?.length) return { pt: target, dist: 0 };
       let bestPt = r.coords[0], bestDist = Infinity;
       r.coords.forEach(p => { const d = distM(target, p); if (d < bestDist) { bestDist = d; bestPt = p; } });
       return { pt: bestPt, dist: bestDist };
@@ -461,11 +463,8 @@
     function handleCompassEvent(e) {
       if (gpsSpeedMps > 1.5) return;
       let heading = null;
-      if (typeof e.webkitCompassHeading === "number" && Number.isFinite(e.webkitCompassHeading)) {
-        heading = e.webkitCompassHeading;
-      } else if (typeof e.alpha === "number" && Number.isFinite(e.alpha)) {
-        heading = (360 - e.alpha) % 360;
-      }
+      if (typeof e.webkitCompassHeading === "number" && Number.isFinite(e.webkitCompassHeading)) heading = e.webkitCompassHeading;
+      else if (typeof e.alpha === "number" && Number.isFinite(e.alpha)) heading = (360 - e.alpha) % 360;
       if (heading === null) return;
       const screenAngle = (window.screen?.orientation?.angle ?? window.orientation ?? 0);
       const deg = (heading + screenAngle + 360) % 360;
@@ -473,7 +472,6 @@
       smoothedHeadingDeg = (smoothedHeadingDeg + delta * 0.25 + 360) % 360;
       if (angleDiffDeg(smoothedHeadingDeg, currentHeadingDeg) < 4) return;
       currentHeadingDeg = smoothedHeadingDeg;
-
       if (state.role === "vendor") {
         syncVendorOverlays();
         const now = Date.now();
@@ -498,33 +496,26 @@
       }
     }
 
-    /* Line & Airplane Path Helpers (3 colors, no white ball/pill) */
-    function getLineColorForStatus(statusMode) {
-      return STATUS_LINE_COLORS[statusMode] || "#64748b";
-    }
-    function clearPlanePaths() {
-      planePathMarkers.forEach(m => map.removeLayer(m));
-      planePathMarkers = [];
-    }
+    /* Line & Airplane Path Helpers */
+    function getLineColorForStatus(statusMode) { return STATUS_LINE_COLORS[statusMode] || "#64748b"; }
+    function clearPlanePaths() { planePathMarkers.forEach(m => map.removeLayer(m)); planePathMarkers = []; }
+
     function renderPlanePathToDot(originPt, dotPt, distMeters, statusMode = "approaching") {
       if (!originPt || !dotPt || distMeters < 12) return;
       const color = getLineColorForStatus(statusMode);
       const rot = bearingDeg(originPt, dotPt) - 90;
-      const steps = 9;
-      const gap = new Set([4, 5]);
+      const steps = 9, gap = new Set([4, 5]);
       for (let i = 1; i < steps; i++) {
         if (gap.has(i)) continue;
         const t = i / steps;
         const pt = [originPt[0] + (dotPt[0] - originPt[0]) * t, originPt[1] + (dotPt[1] - originPt[1]) * t];
         planePathMarkers.push(
           L.marker(pt, {
-            interactive: false,
-            zIndexOffset: 420,
+            interactive: false, zIndexOffset: 420,
             icon: L.divIcon({
               className: "plane-host",
-              html: `<div class="plane-seg-icon" style="color:${color};transform:rotate(${rot}deg)">✈</div>`,
-              iconSize: [0, 0],
-              iconAnchor: [0, 0]
+              html: `<div class="plane-seg-icon" style="color:${color};transform:translate(-50%,-50%) rotate(${rot}deg)">✈</div>`,
+              iconSize: [0, 0], iconAnchor: [0, 0]
             })
           }).addTo(map)
         );
@@ -532,22 +523,28 @@
       const mid = [(originPt[0] + dotPt[0]) / 2, (originPt[1] + dotPt[1]) / 2];
       planePathMarkers.push(
         L.marker(mid, {
-          interactive: false,
-          zIndexOffset: 460,
+          interactive: false, zIndexOffset: 460,
           icon: L.divIcon({
             className: "plane-host",
             html: `<div class="plane-gap-label" style="color:${color}">${fmtDist(distMeters)}</div>`,
-            iconSize: [0, 0],
-            iconAnchor: [0, 0]
+            iconSize: [0, 0], iconAnchor: [0, 0]
           })
         }).addTo(map)
       );
     }
-    function syncTetherDashedLine(routeId, vanPos, targetPt, statusMode, isLive) {
+
+    // FIX: Never collapse to 0-length when GPS live; draw from vanPos to nearest route pt (or originPt if no route)
+    function syncTetherDashedLine(routeId, vanPos, nearestPt, originPt, statusMode) {
       const color = getLineColorForStatus(statusMode);
+      const targetPt = nearestPt || originPt;
+      if (distM(vanPos, targetPt) < 8) {
+        const existing = tetherLinesMap.get(routeId);
+        if (existing) { map.removeLayer(existing); tetherLinesMap.delete(routeId); }
+        return;
+      }
       const opacity = statusMode === "finished" ? 0.55 : 0.88;
       const dashClass = statusMode === "approaching" ? "flow-dash" : "";
-      const pts = [vanPos, isLive ? vanPos : targetPt];
+      const pts = [vanPos, targetPt];
       let line = tetherLinesMap.get(routeId);
       if (!line) {
         line = L.polyline(pts, { color, weight: 2.5, dashArray: "8,8", opacity, className: dashClass }).addTo(map);
@@ -570,6 +567,20 @@
       return "idle";
     }
     function getStatusBadgeText(st) { return st === "approaching" ? "LIVE" : (st === "scheduled" ? "අද" : (st === "finished" ? "හෙට" : "IDLE")); }
+
+    function syncCustomerModeButton() {
+      const btn = document.getElementById("customerModeBtn");
+      if (!btn) return;
+      if (customerViewMode === "gps") { btn.textContent = "📡 GPS"; btn.className = "chip gps-mode"; }
+      else if (customerViewMode === "sim") { btn.textContent = "🚗 Sim"; btn.className = "chip sim-mode"; }
+      else { btn.textContent = "🔄 Auto"; btn.className = "chip auto-mode"; }
+    }
+    function cycleCustomerViewMode() {
+      customerViewMode = customerViewMode === "auto" ? "gps" : (customerViewMode === "gps" ? "sim" : "auto");
+      syncCustomerModeButton();
+      showUiToast(`Customer Mode: ${customerViewMode.toUpperCase()}`);
+      refreshCustomer(true);
+    }
 
     function syncSwitchButtons() {
       ["approaching", "scheduled", "finished"].forEach(m => {
@@ -727,12 +738,15 @@
         const st = resolveCustomerStatus(r, nowMs);
         if (!modeVisible[st]) return false;
         if (r.vis && r.vis.vanVisible === false) return false;
+        const isGps = r.liveMode === "gps";
+        if (customerViewMode === "gps" && !isGps && st === "approaching") return false;
+        if (customerViewMode === "sim" && isGps && st === "approaching") return false;
         if (st === "approaching" || st === "scheduled") return !r.paused;
         if (st === "finished") return !(lastEndedPos && r.liveLat && distM(lastEndedPos, [r.liveLat, r.liveLng]) > RELOCATE_RESET_METERS);
         return false;
       });
       if (list.length) return list;
-      if (vendorIdlePresence && vendorVanVisible && (nowMs - Number(vendorIdlePresence.localReceivedAt || 0)) <= IDLE_GPS_MAX_AGE_MS) return [vendorIdlePresence];
+      if (customerViewMode !== "sim" && vendorIdlePresence && vendorVanVisible && (nowMs - Number(vendorIdlePresence.localReceivedAt || 0)) <= IDLE_GPS_MAX_AGE_MS) return [vendorIdlePresence];
       return [];
     }
 
@@ -757,16 +771,17 @@
         const vanPos = hasLive ? [Number(r.liveLat), Number(r.liveLng)] : posAtDistance(r, Number(r.traveled) || 0);
         const st = resolveCustomerStatus(r, nowMs);
         const color = getLineColorForStatus(st);
-        const nearest = nearestPointOnRoute(r, originPt);
+        const hasRouteCoords = Array.isArray(r.coords) && r.coords.length >= 2;
+        const nearest = hasRouteCoords ? nearestPointOnRoute(r, originPt) : { pt: originPt, dist: distM(originPt, vanPos) };
 
-        const showRoute = routeLineVisible && !(r.vis && r.vis.routeVisible === false) && st !== "idle" && r.coords?.length >= 2;
+        const showRoute = routeLineVisible && !(r.vis && r.vis.routeVisible === false) && st !== "idle" && hasRouteCoords;
         if (rebuildCards || !routeLinesMap.has(r.id)) {
           (routeLinesMap.get(r.id) || []).forEach(l => map.removeLayer(l));
           routeLinesMap.set(r.id, showRoute ? [L.polyline(r.coords, { color, weight: 4.5, opacity: st === "finished" ? 0.35 : 0.85, dashArray: st === "finished" ? "6,8" : null }).addTo(map)] : []);
         }
 
-        // Dashed tether line from vehicle to nearest point on route (or self if GPS live) — all 3 colors
-        syncTetherDashedLine(r.id, vanPos, nearest.pt, st, isGpsLive);
+        // Tether dashed line: works for BOTH GPS live and Simulation across all 3 colors
+        syncTetherDashedLine(r.id, vanPos, hasRouteCoords ? nearest.pt : originPt, originPt, st);
 
         const deg = Number(r.gpsHeading) || 0;
         const showWaves = st !== "finished";
@@ -793,16 +808,20 @@
         if (found) found.items.push({ r, nearest, overlap, vanPos });
         else clusters.push({ latlng: bellAnchor, px: ptPx.x, py: ptPx.y, items: [{ r, nearest, overlap, vanPos }] });
 
-        const distToOrigin = Math.round(distM(originPt, vanPos));
-        if (nearest.dist <= rangeM) planeParts.push({ r, nearest, vanPos, distToOrigin, statusMode: st });
+        const distToVan = Math.round(distM(originPt, vanPos));
+        const planeTarget = isGpsLive ? vanPos : nearest.pt;
+        const planeDist = isGpsLive ? distToVan : nearest.dist;
+        if (planeDist <= rangeM || st === "approaching") {
+          planeParts.push({ r, targetPt: planeTarget, distMeters: planeDist, statusMode: st });
+        }
         if (nearest.dist <= rangeM || st !== "idle") {
-          cardItems.push({ r, st, clockText: st === "finished" ? "හෙට" : (st === "scheduled" ? "අද" : fmtClock(distToOrigin / 9.7)), subText: `${fmtDist(nearest.dist)}` });
+          cardItems.push({ r, st, clockText: st === "finished" ? "හෙට" : (st === "scheduled" ? "අද" : fmtClock(distToVan / 9.7)), subText: `${fmtDist(nearest.dist)}` });
         }
       }
 
       document.getElementById("gpsStatusPill").textContent = anyGpsLive ? "📡 VENDOR GPS LIVE" : "📍 GPS OFF";
       document.getElementById("gpsStatusPill").className = `gps-status-pill ${anyGpsLive ? "on" : ""}`;
-      document.getElementById("diagPill").textContent = `DIAG: routes=${routesToShow.length} hdg=${Math.round(currentHeadingDeg)}°`;
+      document.getElementById("diagPill").textContent = `DIAG: mode=${customerViewMode} routes=${routesToShow.length} hdg=${Math.round(currentHeadingDeg)}°`;
 
       clusterMarkersMap.forEach(m => map.removeLayer(m)); clusterMarkersMap.clear();
       bellLinkLinesMap.forEach(l => map.removeLayer(l)); bellLinkLinesMap.clear();
@@ -818,12 +837,11 @@
       });
       clusterRegistry = clusters;
 
-      // Airplane dashed path + distance label (all 3 colors, no white ball)
-      const planeSig = `${originPt[0].toFixed(5)},${originPt[1].toFixed(5)}|${rangeM}|` + planeParts.map(p => `${p.r.id}:${p.nearest.pt[0].toFixed(5)},${p.nearest.pt[1].toFixed(5)}:${p.statusMode}`).join("|");
+      const planeSig = `${originPt[0].toFixed(5)},${originPt[1].toFixed(5)}|${rangeM}|` + planeParts.map(p => `${p.r.id}:${p.targetPt[0].toFixed(5)},${p.targetPt[1].toFixed(5)}:${p.statusMode}`).join("|");
       if (rebuildCards || planeSig !== lastPlaneSig) {
         lastPlaneSig = planeSig;
         clearPlanePaths();
-        planeParts.forEach(p => renderPlanePathToDot(originPt, p.nearest.pt, p.nearest.dist, p.statusMode));
+        planeParts.forEach(p => renderPlanePathToDot(originPt, p.targetPt, p.distMeters, p.statusMode));
       }
 
       if (rebuildCards) {
@@ -957,6 +975,7 @@
       document.getElementById("bottomDock").classList.toggle("hidden", isV);
       document.getElementById("gmapsFab").classList.toggle("hidden", isV);
       syncSwitchButtons();
+      syncCustomerModeButton();
       if (isV) {
         if (meMarker) map.removeLayer(meMarker);
         vanMarkersMap.forEach(m => map.removeLayer(m)); vanMarkersMap.clear();
@@ -990,8 +1009,7 @@
     async function clearSavedRoutes() { document.getElementById("menuDrawer").classList.add("hidden"); state.routes = []; activeRouteId = null; localStorage.removeItem(STORAGE_KEY); refreshCustomer(true); }
     function stepRange(d) { state.rangeIdx = Math.max(0, Math.min(RANGE_STEPS.length - 1, state.rangeIdx + d)); document.getElementById("rangeLabel").textContent = `${(RANGE_STEPS[state.rangeIdx] / 1000).toFixed(1)} km`; refreshCustomer(true); }
     function centerMe() { state.hasPin = false; map.removeLayer(pinMarker); map.setView(state.me, 15); refreshCustomer(true); }
-    function toggleRun() { state.running = !state.running; }
-    function cycleCustomerViewMode() { customerViewMode = customerViewMode === "auto" ? "gps" : (customerViewMode === "gps" ? "sim" : "auto"); refreshCustomer(true); }
+    function toggleRun() { state.running = !state.running; document.getElementById("runBtn").textContent = state.running ? "▶ Live" : "❚❚ Pause"; }
     function saveSlotAlarm() { document.getElementById("alarmModal").classList.add("hidden"); }
     function toggleManualGo() { isMoving = !isMoving; document.getElementById("btnGoPause").textContent = isMoving ? "❚❚ Pause" : "▶ Go"; }
     function triggerUturn() {}
