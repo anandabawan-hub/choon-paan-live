@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.24 Dot Cruise Return</title>
+  <title>ChoonPaan Radar — v4.25 Road Snap Cruise</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -111,7 +111,7 @@
       background: #38bdf8; color: #0f172a; font-size: 11px; font-weight: 900; cursor: pointer;
     }
 
-    /* Minimal Recording Controls (Map + End + Cancel ONLY) */
+    /* Minimal Recording Controls */
     .rec-bar {
       position: fixed; left: 16px; right: 16px; bottom: 22px; z-index: 1100;
       display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
@@ -124,7 +124,7 @@
     .rec-btn.end { background: #16a34a; }
     .rec-btn.cancel { background: #dc2626; }
 
-    /* Manual Drawing Pad Overlay (ONLY map + pad + speed + save/cancel) */
+    /* Manual Drawing Pad Overlay */
     .manual-top-strip {
       position: fixed; top: 12px; left: 12px; right: 12px; z-index: 1250;
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
@@ -167,14 +167,14 @@
     .dpad-btn {
       position: absolute; border: 0; border-radius: 12px;
       background: rgba(255,255,255,0.14); color: #fff;
-      font-size: 11px; font-weight: 900; cursor: pointer;
+      font-size: 10.5px; font-weight: 900; cursor: pointer;
       display: grid; place-items: center; touch-action: none;
     }
     .dpad-btn.active { background: #38bdf8; color: #0f172a; }
-    .dpad-n { top: 6px; left: 50%; transform: translateX(-50%); width: 58px; height: 36px; }
-    .dpad-s { bottom: 6px; left: 50%; transform: translateX(-50%); width: 58px; height: 36px; }
-    .dpad-w { left: 6px; top: 50%; transform: translateY(-50%); width: 44px; height: 54px; }
-    .dpad-e { right: 6px; top: 50%; transform: translateY(-50%); width: 44px; height: 54px; }
+    .dpad-n { top: 6px; left: 50%; transform: translateX(-50%); width: 58px; height: 34px; }
+    .dpad-s { bottom: 6px; left: 50%; transform: translateX(-50%); width: 58px; height: 34px; }
+    .dpad-w { left: 6px; top: 50%; transform: translateY(-50%); width: 44px; height: 50px; }
+    .dpad-e { right: 6px; top: 50%; transform: translateY(-50%); width: 44px; height: 50px; }
 
     .speed-slider-box {
       width: 68px; height: 176px; border-radius: 24px;
@@ -196,18 +196,19 @@
     .start-dot-marker { position: relative; width: 0; height: 0; pointer-events: auto; }
     .start-dot-rot { position: absolute; left: 0; top: 0; transition: transform 0.12s linear; }
     .start-dot-nose {
-      position: absolute; top: -27px; left: -6px;
-      width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent;
-      border-bottom: 11px solid #fde047;
+      position: absolute; top: -29px; left: -7px;
+      width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent;
+      border-bottom: 12px solid #fde047;
     }
     .start-dot-core {
-      position: absolute; left: -16px; top: -16px; width: 32px; height: 32px;
-      border-radius: 50%; background: #ef4444; border: 3px solid #fff;
-      box-shadow: 0 0 0 4px rgba(239,68,68,0.35), 0 4px 12px rgba(0,0,0,0.4);
+      position: absolute; left: -18px; top: -18px; width: 36px; height: 36px;
+      border-radius: 50%; background: #0284c7; border: 3px solid #fff;
+      display: grid; place-items: center; font-size: 16px;
+      box-shadow: 0 0 0 4px rgba(2,132,199,0.35), 0 4px 12px rgba(0,0,0,0.4);
       cursor: grab;
     }
     .start-dot-label {
-      position: absolute; left: 20px; top: -11px;
+      position: absolute; left: 22px; top: -11px;
       background: #0f172a; color: #fde047; border: 1.5px solid #fde047;
       border-radius: 999px; padding: 2px 8px; font-size: 10px; font-weight: 900;
       white-space: nowrap; pointer-events: none;
@@ -358,7 +359,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.24-dot-cruise-return</span>
+      <span class="welcome-ver">v4.25-road-snap-cruise</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -453,9 +454,9 @@
     <button class="rec-btn cancel" onclick="cancelRecordedRoute()">✕ Cancel</button>
   </div>
 
-  <!-- Clean Manual Drawing Controls (ONLY map + pad + speed + start/pause + save/cancel) -->
+  <!-- Manual Road-Snap Cruise Controls -->
   <div class="manual-top-strip hidden" id="manualTopStrip">
-    <div class="manual-stat-pill" id="manualStatPill">0 pts · 0 m</div>
+    <div class="manual-stat-pill" id="manualStatPill">Road Snap · 0 m</div>
     <div class="manual-actions-top">
       <button type="button" class="manual-mini-btn run" id="manualCruiseBtn" onclick="toggleManualCruise()">▶ Start</button>
       <button type="button" class="manual-mini-btn" onclick="undoManualPoint()">↩</button>
@@ -466,28 +467,28 @@
 
   <div class="manual-pad-dock hidden" id="manualPadDock">
     <div class="dpad-wrap" id="manualDpad">
-      <button type="button" class="dpad-btn dpad-n" data-dir="n">▲ උතුර</button>
-      <button type="button" class="dpad-btn dpad-s" data-dir="s">▼ දකුණ</button>
-      <button type="button" class="dpad-btn dpad-w" data-dir="w">◀ වම</button>
-      <button type="button" class="dpad-btn dpad-e" data-dir="e">▶ ඉහළ/දකුණ</button>
+      <button type="button" class="dpad-btn dpad-n" data-dir="n">▲ N</button>
+      <button type="button" class="dpad-btn dpad-s" data-dir="s">▼ S</button>
+      <button type="button" class="dpad-btn dpad-w" data-dir="w">◀ W</button>
+      <button type="button" class="dpad-btn dpad-e" data-dir="e">▶ E</button>
       <div class="dpad-ring-knob" id="dpadKnob"></div>
     </div>
     <div class="speed-slider-box">
       <span class="speed-title">SPEED</span>
       <div class="speed-slider-wrap">
-        <input type="range" class="vertical-speed" id="manualSpeedSlider" min="5" max="80" value="22" oninput="updateManualSpeedLabel()" />
+        <input type="range" class="vertical-speed" id="manualSpeedSlider" min="5" max="80" value="28" oninput="updateManualSpeedLabel()" />
       </div>
-      <span class="speed-val" id="manualSpeedVal">22</span>
+      <span class="speed-val" id="manualSpeedVal">28</span>
     </div>
   </div>
 
   <!-- Manual Route Guide Popup Modal -->
   <div class="modal hidden" id="manualPromptModal">
     <div class="modal-card">
-      <strong>🎮 මැනුවල් ක්‍රමයට පාර ලකුණු කිරීම</strong>
+      <strong>🎮 පාර දිගේ Auto-Cruise ලකුණු කිරීම</strong>
       <div class="rec-guide-box">
-        ඔබ වෙළඳාමේ යන විදිහටම මේ තිත පාර දිගේ අරන් යන්න.
-        (නැවත ආරම්භක ස්ථානයටම පැමිණෙනවා නම්, මෙම තිතත් ඒ විදිහටම නැවත ආරම්භක ස්ථානයට ගෙන එන්න — මොකද ඔබ ගමන් කරන පිළිවෙල දිශාව මෙයින් රෙකෝඩ් වෙන නිසා.)
+        වාහනය පාරේ තබා <strong>Start</strong> ඔබන්න — එය ඉබේම සැබෑ පාර දිගේ ඉදිරියට යයි.
+        හන්දියකදී Pad එකෙන් දිශාව (N / S / E / W) දුන්නම ඒ පාරට හැරී දිගටම යයි.
       </div>
       <input id="manualRouteName" placeholder="පාරේ නම (උදා: රඹුක්කන පාර)" />
       <input id="manualBakery" placeholder="බේකරයේ නම" />
@@ -520,7 +521,7 @@
       <strong>📍 GPS මාර්ගය රෙකෝඩ් කිරීම</strong>
       <div class="rec-guide-box">
         ඔබ ගමන් කරන මාර්ගය පාරිභෝගිකයන් හට නිවැරදිව කලින් බලාගැනීමට සිතියමේ රෙකෝඩ් කළ යුතුය.
-        වෙළඳාම ආරම්භ කරන තැන සිට අවසන් වන තුරු (නැවත ආරම්භක ස්ථානයට එන තුරු) මෙය <strong>Start</strong> කර තබාගන්න. අවසානයේ <strong>End</strong> ඔබන්න.
+        වෙළඳාම ආරම්භ කරන තැන සිට අවසන් වන තුරු මෙය <strong>Start</strong> කර තබාගන්න. අවසානයේ <strong>End</strong> ඔබන්න.
       </div>
       <input id="recRouteName" placeholder="පාරේ නම (උදා: හතරලියද්ද පාර)" />
       <input id="recBakery" placeholder="බේකරයේ නම" />
@@ -602,9 +603,10 @@
     let map, meMarker, pinMarker, rangeCircle, gpsWaveMarker, gpsWaveSig = "", scheduleBadgeMarker, routeLine, recLine;
     let isRecordingRoute = false, recordedCoords = [], recDraftMeta = null;
 
-    // Manual Pad state (Cruise + Steer + Pause)
+    // Manual Road-Snap Cruise state
     let isManualDrawing = false, manualMeta = null, manualCoords = [], manualLine = null, manualStartDotMarker = null;
     let manualCruising = false, manualHeadingDeg = 0, padVec = { x: 0, y: 0 }, padTickTimer = null, isDraggingStartDot = false;
+    let roadQueue = [], roadFetchBusy = false, lastRoadFetchKey = "";
 
     let planePathMarkers = [], lastPlaneSig = "";
     let currentHeadingDeg = 0, smoothedHeadingDeg = 0, gpsSpeedMps = 0, gpsWatchId = null, autoRecording = false, compassAttached = false;
@@ -645,19 +647,59 @@
     }
     function showUiToast(text) { const el = document.getElementById("uiToast"); el.textContent = text; el.classList.remove("hidden"); clearTimeout(uiToastTimer); uiToastTimer = setTimeout(() => el.classList.add("hidden"), 2400); }
 
-    /* Manual Route Drawing Pad (Dot Cruise + Steer + Pause) */
+    /* OSRM Road-Snap Helpers (No End Point required) */
+    function destinationPoint(pt, bearing, meters) {
+      const R = 6371000, br = bearing * Math.PI / 180;
+      const lat1 = pt[0] * Math.PI / 180, lon1 = pt[1] * Math.PI / 180;
+      const lat2 = Math.asin(Math.sin(lat1)*Math.cos(meters/R) + Math.cos(lat1)*Math.sin(meters/R)*Math.cos(br));
+      const lon2 = lon1 + Math.atan2(Math.sin(br)*Math.sin(meters/R)*Math.cos(lat1), Math.cos(meters/R)-Math.sin(lat1)*Math.sin(lat2));
+      return [lat2 * 180 / Math.PI, lon2 * 180 / Math.PI];
+    }
+    async function fetchRoadSegmentAhead(fromPt, bearing, force = false) {
+      if (roadFetchBusy) return;
+      const key = `${fromPt[0].toFixed(4)},${fromPt[1].toFixed(4)}|${Math.round(bearing / 20)}`;
+      if (!force && key === lastRoadFetchKey && roadQueue.length > 4) return;
+      lastRoadFetchKey = key;
+      roadFetchBusy = true;
+      try {
+        const probe = destinationPoint(fromPt, bearing, 450);
+        const url = `https://router.project-osrm.org/route/v1/driving/${fromPt[1]},${fromPt[0]};${probe[1]},${probe[0]}?overview=full&geometries=geojson`;
+        const res = await fetch(url);
+        const data = await res.json();
+        const coords = data?.routes?.[0]?.geometry?.coordinates;
+        if (Array.isArray(coords) && coords.length >= 2) {
+          const pts = coords.map(c => [c[1], c[0]]);
+          // Snap current dot onto road start if close, then queue upcoming points
+          if (distM(fromPt, pts[0]) < 80) {
+            manualCoords[manualCoords.length - 1] = pts[0];
+            manualLine.setLatLngs(manualCoords);
+            syncManualStartDot(pts[0]);
+          }
+          roadQueue = pts.slice(1);
+        } else {
+          // Fallback straight-ish road step if offline
+          roadQueue = [destinationPoint(fromPt, bearing, 35), destinationPoint(fromPt, bearing, 70)];
+        }
+      } catch {
+        roadQueue = [destinationPoint(fromPt, bearing, 35), destinationPoint(fromPt, bearing, 70)];
+      } finally {
+        roadFetchBusy = false;
+      }
+    }
+
+    /* Manual Route Road-Snap Cruise */
     function openManualRoutePrompt() {
       document.getElementById("menuDrawer").classList.add("hidden");
       document.getElementById("manualPromptModal").classList.remove("hidden");
     }
     function updateManualSpeedLabel() {
-      const val = document.getElementById("manualSpeedSlider").value;
-      document.getElementById("manualSpeedVal").textContent = val;
+      document.getElementById("manualSpeedVal").textContent = document.getElementById("manualSpeedSlider").value;
     }
     function updateManualStats() {
       let len = 0;
       for (let i = 1; i < manualCoords.length; i++) len += distM(manualCoords[i - 1], manualCoords[i]);
-      document.getElementById("manualStatPill").textContent = `${manualCoords.length} pts · ${fmtDist(len)}`;
+      const modeTxt = manualCruising ? "AUTO ROAD" : "PAUSED";
+      document.getElementById("manualStatPill").textContent = `${modeTxt} · ${fmtDist(len)}`;
     }
     function syncManualCruiseBtn() {
       const btn = document.getElementById("manualCruiseBtn");
@@ -668,11 +710,17 @@
     function toggleManualCruise() {
       manualCruising = !manualCruising;
       syncManualCruiseBtn();
-      if (manualCruising) startPadLoop();
-      else if (padVec.x === 0 && padVec.y === 0 && padTickTimer) { clearInterval(padTickTimer); padTickTimer = null; }
+      if (manualCruising) {
+        const cur = manualCoords[manualCoords.length - 1] || state.me;
+        fetchRoadSegmentAhead(cur, manualHeadingDeg, true);
+        startPadLoop();
+      } else if (padVec.x === 0 && padVec.y === 0 && padTickTimer) {
+        clearInterval(padTickTimer); padTickTimer = null;
+      }
+      updateManualStats();
     }
     function syncManualStartDot(pt) {
-      const html = `<div class="start-dot-marker"><div class="start-dot-rot" style="transform:rotate(${manualHeadingDeg}deg)"><div class="start-dot-nose"></div></div><div class="start-dot-core" id="startDotCore"></div><div class="start-dot-label">START POINT</div></div>`;
+      const html = `<div class="start-dot-marker"><div class="start-dot-rot" style="transform:rotate(${manualHeadingDeg}deg)"><div class="start-dot-nose"></div></div><div class="start-dot-core" id="startDotCore">🚐</div><div class="start-dot-label">ROAD CRUISE</div></div>`;
       if (!manualStartDotMarker) {
         manualStartDotMarker = L.marker(pt, { interactive: true, zIndexOffset: 1200, icon: L.divIcon({ className: "gps-wave-host", html, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map);
       } else {
@@ -689,14 +737,23 @@
     }
     function startManualRouteMode() {
       manualMeta = {
-        routeName: document.getElementById("manualRouteName").value.trim() || `Manual පාර #${state.routes.length + 1}`,
+        routeName: document.getElementById("manualRouteName").value.trim() || `Road පාර #${state.routes.length + 1}`,
         bakery: document.getElementById("manualBakery").value.trim() || "බේකරි"
       };
       document.getElementById("manualPromptModal").classList.add("hidden");
       isManualDrawing = true;
-      manualCruising = false;
+      manualCruising = true;
       manualHeadingDeg = currentHeadingDeg || 0;
+      roadQueue = [];
+      lastRoadFetchKey = "";
       syncManualCruiseBtn();
+
+      // Clear any bell/pin overlays before entering manual mode
+      if (pinMarker) map.removeLayer(pinMarker);
+      if (gpsWaveMarker) { map.removeLayer(gpsWaveMarker); gpsWaveMarker = null; gpsWaveSig = ""; }
+      if (scheduleBadgeMarker) { map.removeLayer(scheduleBadgeMarker); scheduleBadgeMarker = null; }
+      map.removeLayer(routeLine);
+
       const startPt = [...state.me];
       manualCoords = [startPt];
       if (!manualLine) manualLine = L.polyline(manualCoords, { color: "#0284c7", weight: 6, opacity: 0.95 });
@@ -705,15 +762,13 @@
       updateManualStats();
       updateManualSpeedLabel();
 
-      // Hide everything else — ONLY map + pad + speed + start/pause + save/cancel
       ["telemetryStack", "hudTop", "vendorDock", "bottomDock", "gmapsFab", "menuDrawer"].forEach(id => document.getElementById(id).classList.add("hidden"));
-      if (gpsWaveMarker) map.removeLayer(gpsWaveMarker);
-      if (scheduleBadgeMarker) map.removeLayer(scheduleBadgeMarker);
-      map.removeLayer(routeLine);
       document.getElementById("manualTopStrip").classList.remove("hidden");
       document.getElementById("manualPadDock").classList.remove("hidden");
       setupManualPadEvents();
       map.setView(startPt, 17);
+      fetchRoadSegmentAhead(startPt, manualHeadingDeg, true);
+      startPadLoop();
     }
     function exitManualDrawingToVendorNormal() {
       if (padTickTimer) { clearInterval(padTickTimer); padTickTimer = null; }
@@ -721,14 +776,19 @@
       setPadKnob(0, 0);
       manualCruising = false;
       isManualDrawing = false;
+      roadQueue = [];
       manualMeta = null;
       manualCoords = [];
       if (manualLine) map.removeLayer(manualLine);
       if (manualStartDotMarker) { map.removeLayer(manualStartDotMarker); manualStartDotMarker = null; }
+      if (pinMarker) map.removeLayer(pinMarker);
+
       document.getElementById("manualTopStrip").classList.add("hidden");
       document.getElementById("manualPadDock").classList.add("hidden");
       document.getElementById("telemetryStack").classList.remove("hidden");
       document.getElementById("hudTop").classList.remove("hidden");
+      idleBellModeActive = false;
+
       state.role = "vendor";
       document.getElementById("tabCustomer").classList.remove("active-tab");
       document.getElementById("tabVendor").classList.add("active-tab");
@@ -750,9 +810,9 @@
       const coords = manualCoords.length >= 2 ? manualCoords : [[...state.me], [state.me[0] + 0.0005, state.me[1] + 0.0005]];
       const r = {
         id: "r_" + Date.now(),
-        routeName: manualMeta?.routeName || `Manual පාර #${state.routes.length + 1}`,
+        routeName: manualMeta?.routeName || `Road පාර #${state.routes.length + 1}`,
         bakery: manualMeta?.bakery || "බේකරි",
-        name: "Manual Vendor",
+        name: "Road Vendor",
         phone: "0770000000",
         slots: ["07:30 AM", "03:30 PM"],
         rounds: [{ label: "1", time: "07:30" }, { label: "2", time: "15:30" }],
@@ -765,7 +825,7 @@
       saveVendorLastState();
       await writeRouteToCloud(r);
       exitManualDrawingToVendorNormal();
-      showUiToast("✅ Manual පාර Save වුණා");
+      showUiToast("✅ පාර Save වුණා");
     }
 
     function setPadKnob(dx, dy) {
@@ -785,23 +845,49 @@
         const hasPadInput = (padVec.x !== 0 || padVec.y !== 0);
         if (!manualCruising && !hasPadInput) return;
 
-        const speed = Number(document.getElementById("manualSpeedSlider")?.value || 22);
-        const stepDeg = speed * 0.0000042;
+        const speed = Number(document.getElementById("manualSpeedSlider")?.value || 28);
+        const stepMeters = Math.max(2, speed * 0.42);
         const last = manualCoords[manualCoords.length - 1] || state.me;
 
         if (hasPadInput) {
-          // Steer heading from pad direction
           const deg = (Math.atan2(padVec.x, -padVec.y) * 180 / Math.PI + 360) % 360;
-          manualHeadingDeg = deg;
+          if (angleDiffDeg(deg, manualHeadingDeg) > 22) {
+            manualHeadingDeg = deg;
+            roadQueue = [];
+            fetchRoadSegmentAhead(last, manualHeadingDeg, true);
+          }
         }
-        const rad = manualHeadingDeg * Math.PI / 180;
-        const nextPt = [last[0] + Math.cos(rad) * stepDeg, last[1] + Math.sin(rad) * stepDeg];
+
+        let nextPt = null;
+        if (roadQueue.length > 0) {
+          let remain = stepMeters;
+          let cur = last;
+          while (roadQueue.length > 0 && remain > 0) {
+            const target = roadQueue[0];
+            const d = distM(cur, target);
+            if (d <= remain) {
+              remain -= d;
+              cur = roadQueue.shift();
+            } else {
+              const t = remain / d;
+              cur = [cur[0] + (target[0] - cur[0]) * t, cur[1] + (target[1] - cur[1]) * t];
+              remain = 0;
+            }
+          }
+          manualHeadingDeg = bearingDeg(last, cur);
+          nextPt = cur;
+          if (roadQueue.length < 8) fetchRoadSegmentAhead(nextPt, manualHeadingDeg, false);
+        } else {
+          nextPt = destinationPoint(last, manualHeadingDeg, stepMeters);
+          fetchRoadSegmentAhead(nextPt, manualHeadingDeg, false);
+        }
+
         manualCoords.push(nextPt);
         manualLine.setLatLngs(manualCoords);
         syncManualStartDot(nextPt);
         map.panTo(nextPt, { animate: false });
         updateManualStats();
-      }, 90);
+      }, 110);
     }
     function setupManualPadEvents() {
       const pad = document.getElementById("manualDpad");
@@ -838,7 +924,12 @@
         manualCoords[manualCoords.length - 1] = pt;
         manualLine.setLatLngs(manualCoords); syncManualStartDot(pt); updateManualStats();
       }, { passive: false });
-      const endDrag = () => { if (!isDraggingStartDot) return; isDraggingStartDot = false; map.dragging.enable(); };
+      const endDrag = () => {
+        if (!isDraggingStartDot) return;
+        isDraggingStartDot = false; map.dragging.enable();
+        roadQueue = [];
+        fetchRoadSegmentAhead(manualCoords[manualCoords.length - 1] || state.me, manualHeadingDeg, true);
+      };
       window.addEventListener("mouseup", endDrag); window.addEventListener("touchend", endDrag);
     }
 
@@ -874,7 +965,7 @@
       } catch {}
     }
     function getNearestDetectorDistanceM() {
-      if (state.role !== "customer") return null;
+      if (state.role !== "customer" || isManualDrawing) return null;
       const originPt = getOriginPt(); let best = Infinity;
       Object.entries(state.alarms).forEach(([key, al]) => {
         if (!al || !al.enabled || !al.detector) return;
@@ -923,14 +1014,15 @@
       } catch {}
     }
 
-    function toggleAlarmDirect(key, lat, lng, label) { openBellToneModal(key, lat, lng, label); }
     function checkAlarmTriggers(key, vanPos, targetPt, nowMs) {
+      if (isManualDrawing) return;
       const al = state.alarms[key]; if (!al || !al.enabled) return;
       const d = distM(vanPos, targetPt); const lastFired = lastAlarmFiredMap.get(key) || 0;
       if (d <= al.meters && (nowMs - lastFired) > 25000) { lastAlarmFiredMap.set(key, nowMs); playBellTonePreview(al.toneId || 1); showUiToast(`🔔 Alarm (Tone ${al.toneId || 1})! ${Math.round(d)}m ළඟයි`); }
     }
 
     function syncCustomerPinMarkers(isIdleGreenOnly) {
+      if (state.role !== "customer" || isManualDrawing) { if (pinMarker) map.removeLayer(pinMarker); return; }
       idleBellModeActive = !!isIdleGreenOnly;
       if (idleBellModeActive) {
         if (meMarker) map.removeLayer(meMarker);
@@ -966,7 +1058,7 @@
       const screenAngle = (window.screen?.orientation?.angle ?? window.orientation ?? 0), deg = (heading + screenAngle + 360) % 360;
       const delta = signedAngleDiffDeg(deg, smoothedHeadingDeg); smoothedHeadingDeg = (smoothedHeadingDeg + delta * 0.25 + 360) % 360;
       if (angleDiffDeg(smoothedHeadingDeg, currentHeadingDeg) < 4) return; currentHeadingDeg = smoothedHeadingDeg;
-      if (state.role === "vendor") {
+      if (state.role === "vendor" && !isManualDrawing) {
         syncVendorOverlays(); const now = Date.now();
         if (now - lastHeadingPublishMs > 400 && rtdbEnabled && rtdb) { lastHeadingPublishMs = now; const activeR = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null; if (activeR) rtdb.ref(`live/${activeR.id}/heading`).set(currentHeadingDeg).catch(() => {}); else rtdb.ref("live/_vendor_idle/heading").set(currentHeadingDeg).catch(() => {}); }
       }
@@ -1124,7 +1216,7 @@
     }
 
     function refreshCustomer(rebuildCards = false) {
-      if (state.role !== "customer") return;
+      if (state.role !== "customer" || isManualDrawing) return;
       const nowMs = nowServerMs(), originPt = getOriginPt(), rangeM = RANGE_STEPS[state.rangeIdx];
       rangeCircle.setLatLng(originPt); rangeCircle.setRadius(rangeM);
       const routesToShow = getCustomerRoutesToRender(nowMs), onlineNow = isVendorCurrentlyOnline(nowMs);
@@ -1268,6 +1360,7 @@
       syncSwitchButtons();
       if (isV) {
         if (meMarker) map.removeLayer(meMarker);
+        if (pinMarker) map.removeLayer(pinMarker);
         vanMarkersMap.forEach(m => map.removeLayer(m)); vanMarkersMap.clear(); tetherLinesMap.forEach(l => map.removeLayer(l)); tetherLinesMap.clear();
         bellLinkLinesMap.forEach(l => map.removeLayer(l)); bellLinkLinesMap.clear(); clusterMarkersMap.forEach(m => map.removeLayer(m)); clusterMarkersMap.clear();
         clearPlanePaths(); map.removeLayer(rangeCircle);
@@ -1306,7 +1399,7 @@
       attachCompassListeners();
       try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) { state.routes = JSON.parse(raw); state.routes.forEach(buildMetrics); } } catch {}
       initFirestoreSync(); startAutoGps(); applyRoleVisibility(); runDetectorLoop();
-      setInterval(() => { if (state.running && state.role === "customer") refreshCustomer(false); }, 1000);
+      setInterval(() => { if (state.running && state.role === "customer" && !isManualDrawing) refreshCustomer(false); }, 1000);
     }
     initMap();
   </script>
