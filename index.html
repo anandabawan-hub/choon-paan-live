@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.22 ChoonPaan + Detector</title>
+  <title>ChoonPaan Radar — v4.23 Manual Pad</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -101,10 +101,14 @@
       background: rgba(15,23,42,0.55); color: #fff;
     }
     .mini-switch.off { background: rgba(15,23,42,0.9); color: #fca5a5; text-decoration: line-through; }
-    .vendor-bottom-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+    .vendor-bottom-row { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; }
     .record-route-btn {
       border: 0; border-radius: 12px; padding: 9px 10px;
       background: #f59e0b; color: #0f172a; font-size: 11px; font-weight: 900; cursor: pointer;
+    }
+    .manual-route-btn {
+      border: 0; border-radius: 12px; padding: 9px 10px;
+      background: #38bdf8; color: #0f172a; font-size: 11px; font-weight: 900; cursor: pointer;
     }
 
     /* Minimal Recording Controls (Map + End + Cancel ONLY) */
@@ -119,6 +123,89 @@
     }
     .rec-btn.end { background: #16a34a; }
     .rec-btn.cancel { background: #dc2626; }
+
+    /* Manual Drawing Pad Overlay (ONLY map + pad + speed + save/cancel) */
+    .manual-top-strip {
+      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 1250;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      pointer-events: none;
+    }
+    .manual-stat-pill {
+      background: rgba(15, 23, 42, 0.92); color: #fde047;
+      border: 1px solid rgba(255,255,255,0.2); border-radius: 999px;
+      padding: 6px 12px; font-size: 11px; font-weight: 900; pointer-events: auto;
+    }
+    .manual-actions-top { display: flex; gap: 6px; pointer-events: auto; }
+    .manual-mini-btn {
+      border: 0; border-radius: 999px; padding: 7px 12px;
+      font-size: 11px; font-weight: 900; cursor: pointer; color: #fff;
+      background: rgba(15,23,42,0.92);
+    }
+    .manual-mini-btn.save { background: #16a34a; }
+    .manual-mini-btn.cancel { background: #dc2626; }
+
+    .manual-pad-dock {
+      position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 1250;
+      display: flex; justify-content: space-between; align-items: flex-end; gap: 12px;
+      pointer-events: none;
+    }
+    .dpad-wrap {
+      position: relative; width: 176px; height: 176px; border-radius: 50%;
+      background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(8px);
+      border: 2px solid rgba(255,255,255,0.2); pointer-events: auto;
+      touch-action: none; user-select: none;
+    }
+    .dpad-ring-knob {
+      position: absolute; left: 50%; top: 50%; width: 46px; height: 46px;
+      margin: -23px 0 0 -23px; border-radius: 50%;
+      background: #f59e0b; border: 3px solid #fff;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.4); pointer-events: none;
+      transform: translate(0px, 0px);
+    }
+    .dpad-btn {
+      position: absolute; border: 0; border-radius: 12px;
+      background: rgba(255,255,255,0.14); color: #fff;
+      font-size: 11px; font-weight: 900; cursor: pointer;
+      display: grid; place-items: center; touch-action: none;
+    }
+    .dpad-btn.active { background: #38bdf8; color: #0f172a; }
+    .dpad-n { top: 6px; left: 50%; transform: translateX(-50%); width: 58px; height: 36px; }
+    .dpad-s { bottom: 6px; left: 50%; transform: translateX(-50%); width: 58px; height: 36px; }
+    .dpad-w { left: 6px; top: 50%; transform: translateY(-50%); width: 44px; height: 54px; }
+    .dpad-e { right: 6px; top: 50%; transform: translateY(-50%); width: 44px; height: 54px; }
+
+    .speed-slider-box {
+      width: 68px; height: 176px; border-radius: 24px;
+      background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(8px);
+      border: 2px solid rgba(255,255,255,0.2); padding: 10px 6px;
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      pointer-events: auto; color: #fff;
+    }
+    .speed-title { font-size: 9.5px; font-weight: 900; color: #fde047; }
+    .speed-val { font-size: 10px; font-weight: 900; color: #86efac; }
+    .speed-slider-wrap {
+      flex: 1; display: flex; align-items: center; justify-content: center; width: 100%;
+    }
+    input.vertical-speed {
+      writing-mode: vertical-lr; direction: rtl;
+      width: 28px; height: 118px; cursor: pointer; accent-color: #38bdf8;
+    }
+
+    .start-dot-marker {
+      position: relative; width: 0; height: 0; pointer-events: auto;
+    }
+    .start-dot-core {
+      position: absolute; left: -16px; top: -16px; width: 32px; height: 32px;
+      border-radius: 50%; background: #ef4444; border: 3px solid #fff;
+      box-shadow: 0 0 0 4px rgba(239,68,68,0.35), 0 4px 12px rgba(0,0,0,0.4);
+      cursor: grab;
+    }
+    .start-dot-label {
+      position: absolute; left: 20px; top: -11px;
+      background: #0f172a; color: #fde047; border: 1.5px solid #fde047;
+      border-radius: 999px; padding: 2px 8px; font-size: 10px; font-weight: 900;
+      white-space: nowrap; pointer-events: none;
+    }
 
     /* Markers */
     .gps-wave-host, .schedule-badge-host, .van-marker-host, .cluster-marker-host, .plane-host {
@@ -270,7 +357,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.22-choonpaan-detector</span>
+      <span class="welcome-ver">v4.23-manual-pad</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -354,6 +441,7 @@
         </button>
         <button class="mini-switch" id="visBtn_route" style="padding:7px 8px" onclick="toggleRouteVisible()">👁️ Route</button>
       </div>
+      <button class="manual-route-btn" onclick="openManualRoutePrompt()">🎮 Manual</button>
       <button class="record-route-btn" onclick="openRecordRoutePrompt()">📍 Start / End</button>
     </div>
   </div>
@@ -362,6 +450,48 @@
   <div class="rec-bar hidden" id="recBar">
     <button class="rec-btn end" onclick="finishRecordedRoute()">✅ End</button>
     <button class="rec-btn cancel" onclick="cancelRecordedRoute()">✕ Cancel</button>
+  </div>
+
+  <!-- Clean Manual Drawing Controls (ONLY Map + Pad + Speed + Save/Cancel) -->
+  <div class="manual-top-strip hidden" id="manualTopStrip">
+    <div class="manual-stat-pill" id="manualStatPill">0 pts · 0 m</div>
+    <div class="manual-actions-top">
+      <button class="manual-mini-btn" onclick="undoManualPoint()">↩</button>
+      <button class="manual-mini-btn save" onclick="saveManualRoute()">💾 Save</button>
+      <button class="manual-mini-btn cancel" onclick="cancelManualRoute()">✕</button>
+    </div>
+  </div>
+
+  <div class="manual-pad-dock hidden" id="manualPadDock">
+    <div class="dpad-wrap" id="manualDpad">
+      <button type="button" class="dpad-btn dpad-n" data-dir="n">▲ උතුර</button>
+      <button type="button" class="dpad-btn dpad-s" data-dir="s">▼ දකුණ</button>
+      <button type="button" class="dpad-btn dpad-w" data-dir="w">◀ වම</button>
+      <button type="button" class="dpad-btn dpad-e" data-dir="e">▶ ඉහළ/දකුණ</button>
+      <div class="dpad-ring-knob" id="dpadKnob"></div>
+    </div>
+    <div class="speed-slider-box">
+      <span class="speed-title">SPEED</span>
+      <div class="speed-slider-wrap">
+        <input type="range" class="vertical-speed" id="manualSpeedSlider" min="5" max="80" value="22" oninput="updateManualSpeedLabel()" />
+      </div>
+      <span class="speed-val" id="manualSpeedVal">22</span>
+    </div>
+  </div>
+
+  <!-- Manual Route Guide Popup Modal -->
+  <div class="modal hidden" id="manualPromptModal">
+    <div class="modal-card">
+      <strong>🎮 මැනුවල් ක්‍රමයට පාර ලකුණු කිරීම</strong>
+      <div class="rec-guide-box">
+        ඔබ වෙළඳාමේ යන විදිහටම මේ තිත පාර දිගේ අරන් යන්න.
+        (නැවත ආරම්භක ස්ථානයටම පැමිණෙනවා නම්, මෙම තිතත් ඒ විදිහටම නැවත ආරම්භක ස්ථානයට ගෙන එන්න — මොකද ඔබ ගමන් කරන පිළිවෙල දිශාව මෙයින් රෙකෝඩ් වෙන නිසා.)
+      </div>
+      <input id="manualRouteName" placeholder="පාරේ නම (උදා: රඹුක්කන පාර)" />
+      <input id="manualBakery" placeholder="බේකරයේ නම" />
+      <button type="button" class="green" onclick="startManualRouteMode()">▶ ආරම්භ කරන්න</button>
+      <button type="button" class="close" onclick="closeModals()">වසන්න</button>
+    </div>
   </div>
 
   <!-- Bell 5-Tone + Metal Detector Picker Modal -->
@@ -438,7 +568,6 @@
     const RANGE_STEPS = [0, 500, 1000, 1500, 2000, 3000, 5000, 7500, 10000];
     const LIVE_HEARTBEAT_MS = 60000, IDLE_GPS_MAX_AGE_MS = 45000, RELOCATE_RESET_METERS = 50, DEFAULT_ALARM_METERS = 250;
 
-    // Tone 1: චූන් පාන් Music (Für Elise motif)
     const BELL_TONES = [
       {
         id: 1,
@@ -466,11 +595,15 @@
     const state = { role: "customer", me: [...START_POS], pin: [...START_POS], hasPin: false, rangeIdx: 4, running: true, selectedId: null, alarms: {}, routes: [] };
     let customerViewMode = "gps", activeRouteId = null, pendingTripMode = "approaching", pendingScheduleRouteId = null;
     let vendorVanVisible = true, routeLineVisible = true, idleBellModeActive = false;
-    let pendingBellCtx = null, selectedBellToneId = 1, pendingDetectorActive = false, audioCtx = null;
-    let detectorTimer = null;
+    let pendingBellCtx = null, selectedBellToneId = 1, pendingDetectorActive = false, audioCtx = null, detectorTimer = null;
     const modeVisible = { approaching: true, scheduled: true, finished: true };
     let map, meMarker, pinMarker, rangeCircle, gpsWaveMarker, gpsWaveSig = "", scheduleBadgeMarker, routeLine, recLine;
     let isRecordingRoute = false, recordedCoords = [], recDraftMeta = null;
+
+    // Manual Pad state
+    let isManualDrawing = false, manualMeta = null, manualCoords = [], manualLine = null, manualStartDotMarker = null;
+    let padVec = { x: 0, y: 0 }, padTickTimer = null, isDraggingStartDot = false;
+
     let planePathMarkers = [], lastPlaneSig = "";
     let currentHeadingDeg = 0, smoothedHeadingDeg = 0, gpsSpeedMps = 0, gpsWatchId = null, autoRecording = false, compassAttached = false;
     const vanMarkersMap = new Map(), vanIconSigMap = new Map(), tetherLinesMap = new Map(), bellLinkLinesMap = new Map(), routeLinesMap = new Map(), clusterMarkersMap = new Map();
@@ -510,16 +643,194 @@
     }
     function showUiToast(text) { const el = document.getElementById("uiToast"); el.textContent = text; el.classList.remove("hidden"); clearTimeout(uiToastTimer); uiToastTimer = setTimeout(() => el.classList.add("hidden"), 2400); }
 
-    function saveAlarmsStorage() {
-      try { localStorage.setItem(ALARM_STORAGE_KEY, JSON.stringify(state.alarms)); } catch {}
+    /* Manual Route Drawing Pad */
+    function openManualRoutePrompt() {
+      document.getElementById("menuDrawer").classList.add("hidden");
+      document.getElementById("manualPromptModal").classList.remove("hidden");
     }
-    function loadAlarmsStorage() {
-      try {
-        const raw = localStorage.getItem(ALARM_STORAGE_KEY);
-        if (raw) state.alarms = JSON.parse(raw) || {};
-      } catch {}
+    function updateManualSpeedLabel() {
+      const val = document.getElementById("manualSpeedSlider").value;
+      document.getElementById("manualSpeedVal").textContent = val;
+    }
+    function updateManualStats() {
+      let len = 0;
+      for (let i = 1; i < manualCoords.length; i++) len += distM(manualCoords[i - 1], manualCoords[i]);
+      document.getElementById("manualStatPill").textContent = `${manualCoords.length} pts · ${fmtDist(len)}`;
+    }
+    function syncManualStartDot(pt) {
+      const html = `<div class="start-dot-marker"><div class="start-dot-core" id="startDotCore"></div><div class="start-dot-label">START POINT</div></div>`;
+      if (!manualStartDotMarker) {
+        manualStartDotMarker = L.marker(pt, { interactive: true, zIndexOffset: 1200, icon: L.divIcon({ className: "gps-wave-host", html, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map);
+      } else {
+        manualStartDotMarker.setLatLng(pt);
+      }
+      const el = manualStartDotMarker.getElement()?.querySelector("#startDotCore");
+      if (el && !el._boundDrag) {
+        el._boundDrag = true;
+        const onDown = (ev) => {
+          ev.stopPropagation();
+          isDraggingStartDot = true;
+          map.dragging.disable();
+        };
+        el.addEventListener("mousedown", onDown);
+        el.addEventListener("touchstart", onDown, { passive: false });
+      }
+    }
+    function startManualRouteMode() {
+      manualMeta = {
+        routeName: document.getElementById("manualRouteName").value.trim() || `Manual පාර #${state.routes.length + 1}`,
+        bakery: document.getElementById("manualBakery").value.trim() || "බේකරි"
+      };
+      document.getElementById("manualPromptModal").classList.add("hidden");
+      isManualDrawing = true;
+      const startPt = [...state.me];
+      manualCoords = [startPt];
+      if (!manualLine) manualLine = L.polyline(manualCoords, { color: "#0284c7", weight: 6, opacity: 0.95 });
+      manualLine.setLatLngs(manualCoords).addTo(map);
+      syncManualStartDot(startPt);
+      updateManualStats();
+      updateManualSpeedLabel();
+
+      // Hide everything else — ONLY map + pad + speed + save/cancel
+      ["telemetryStack", "hudTop", "vendorDock", "bottomDock", "gmapsFab", "menuDrawer"].forEach(id => document.getElementById(id).classList.add("hidden"));
+      if (gpsWaveMarker) map.removeLayer(gpsWaveMarker);
+      if (scheduleBadgeMarker) map.removeLayer(scheduleBadgeMarker);
+      map.removeLayer(routeLine);
+      document.getElementById("manualTopStrip").classList.remove("hidden");
+      document.getElementById("manualPadDock").classList.remove("hidden");
+      setupManualPadEvents();
+      map.setView(startPt, 17);
+    }
+    function undoManualPoint() {
+      if (manualCoords.length <= 1) return;
+      manualCoords.pop();
+      manualLine.setLatLngs(manualCoords);
+      syncManualStartDot(manualCoords[manualCoords.length - 1]);
+      updateManualStats();
+    }
+    function cancelManualRoute() {
+      stopPadLoop();
+      isManualDrawing = false; manualMeta = null; manualCoords = [];
+      if (manualLine) map.removeLayer(manualLine);
+      if (manualStartDotMarker) { map.removeLayer(manualStartDotMarker); manualStartDotMarker = null; }
+      document.getElementById("manualTopStrip").classList.add("hidden");
+      document.getElementById("manualPadDock").classList.add("hidden");
+      ["telemetryStack", "hudTop"].forEach(id => document.getElementById(id).classList.remove("hidden"));
+      applyRoleVisibility();
+    }
+    async function saveManualRoute() {
+      stopPadLoop();
+      const coords = manualCoords.length >= 2 ? manualCoords : [[...state.me], [state.me[0] + 0.0005, state.me[1] + 0.0005]];
+      const r = {
+        id: "r_" + Date.now(),
+        routeName: manualMeta?.routeName || `Manual පාර #${state.routes.length + 1}`,
+        bakery: manualMeta?.bakery || "බේකරි",
+        name: "Manual Vendor",
+        phone: "0770000000",
+        slots: ["07:30 AM", "03:30 PM"],
+        rounds: [{ label: "1", time: "07:30" }, { label: "2", time: "15:30" }],
+        statusMode: pendingTripMode || "scheduled",
+        coords
+      };
+      buildMetrics(r); state.routes.push(r); activeRouteId = r.id;
+      isManualDrawing = false; manualMeta = null; manualCoords = [];
+      if (manualLine) map.removeLayer(manualLine);
+      if (manualStartDotMarker) { map.removeLayer(manualStartDotMarker); manualStartDotMarker = null; }
+      document.getElementById("manualTopStrip").classList.add("hidden");
+      document.getElementById("manualPadDock").classList.add("hidden");
+      ["telemetryStack", "hudTop"].forEach(id => document.getElementById(id).classList.remove("hidden"));
+      saveVendorLastState();
+      await writeRouteToCloud(r);
+      applyRoleVisibility();
+      showUiToast("✅ Manual පාර Save වුණා");
     }
 
+    function setPadKnob(dx, dy) {
+      const knob = document.getElementById("dpadKnob");
+      if (knob) knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    }
+    function stopPadLoop() {
+      padVec = { x: 0, y: 0 };
+      setPadKnob(0, 0);
+      document.querySelectorAll("#manualDpad .dpad-btn").forEach(b => b.classList.remove("active"));
+      if (padTickTimer) { clearInterval(padTickTimer); padTickTimer = null; }
+    }
+    function startPadLoop() {
+      if (padTickTimer) return;
+      padTickTimer = setInterval(() => {
+        if (!isManualDrawing || (padVec.x === 0 && padVec.y === 0)) return;
+        const speed = Number(document.getElementById("manualSpeedSlider")?.value || 22);
+        const stepDeg = speed * 0.0000042;
+        const last = manualCoords[manualCoords.length - 1] || state.me;
+        // padVec.y < 0 is North (up), padVec.x > 0 is East (right)
+        const nextPt = [last[0] + (-padVec.y) * stepDeg, last[1] + padVec.x * stepDeg];
+        manualCoords.push(nextPt);
+        manualLine.setLatLngs(manualCoords);
+        syncManualStartDot(nextPt);
+        map.panTo(nextPt, { animate: false });
+        updateManualStats();
+      }, 90);
+    }
+    function setupManualPadEvents() {
+      const pad = document.getElementById("manualDpad");
+      if (pad._bound) return;
+      pad._bound = true;
+
+      const updateFromClientXY = (clientX, clientY) => {
+        const rect = pad.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        let dx = clientX - cx, dy = clientY - cy;
+        const maxR = 62;
+        const mag = Math.hypot(dx, dy);
+        if (mag > maxR) { dx = (dx / mag) * maxR; dy = (dy / mag) * maxR; }
+        padVec = { x: dx / maxR, y: dy / maxR };
+        setPadKnob(dx, dy);
+        startPadLoop();
+      };
+
+      pad.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        pad.setPointerCapture?.(e.pointerId);
+        updateFromClientXY(e.clientX, e.clientY);
+      });
+      pad.addEventListener("pointermove", (e) => {
+        if (padVec.x === 0 && padVec.y === 0) return;
+        updateFromClientXY(e.clientX, e.clientY);
+      });
+      ["pointerup", "pointercancel"].forEach(ev => pad.addEventListener(ev, stopPadLoop));
+
+      window.addEventListener("mousemove", (e) => {
+        if (!isDraggingStartDot || !isManualDrawing) return;
+        const ll = map.containerPointToLatLng(L.point(e.clientX, e.clientY));
+        const pt = [ll.lat, ll.lng];
+        manualCoords[manualCoords.length - 1] = pt;
+        manualLine.setLatLngs(manualCoords);
+        syncManualStartDot(pt);
+        updateManualStats();
+      });
+      window.addEventListener("touchmove", (e) => {
+        if (!isDraggingStartDot || !isManualDrawing || !e.touches.length) return;
+        const t = e.touches[0];
+        const ll = map.containerPointToLatLng(L.point(t.clientX, t.clientY));
+        const pt = [ll.lat, ll.lng];
+        manualCoords[manualCoords.length - 1] = pt;
+        manualLine.setLatLngs(manualCoords);
+        syncManualStartDot(pt);
+        updateManualStats();
+      }, { passive: false });
+      const endDrag = () => {
+        if (!isDraggingStartDot) return;
+        isDraggingStartDot = false;
+        map.dragging.enable();
+      };
+      window.addEventListener("mouseup", endDrag);
+      window.addEventListener("touchend", endDrag);
+    }
+
+    /* Alarms & Audio */
+    function saveAlarmsStorage() { try { localStorage.setItem(ALARM_STORAGE_KEY, JSON.stringify(state.alarms)); } catch {} }
+    function loadAlarmsStorage() { try { const raw = localStorage.getItem(ALARM_STORAGE_KEY); if (raw) state.alarms = JSON.parse(raw) || {}; } catch {} }
     function ensureAudioCtx() {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
@@ -527,7 +838,6 @@
       if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
       return audioCtx;
     }
-
     function playBellTonePreview(toneId) {
       const tone = BELL_TONES.find(t => t.id === toneId) || BELL_TONES[0];
       try {
@@ -536,10 +846,8 @@
         const now = ctx.currentTime;
         if (Array.isArray(tone.notes)) {
           tone.notes.forEach(([freq, offset, dur]) => {
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = "triangle";
-            osc.frequency.setValueAtTime(freq, now + offset);
+            const osc = ctx.createOscillator(), gain = ctx.createGain();
+            osc.type = "triangle"; osc.frequency.setValueAtTime(freq, now + offset);
             gain.gain.setValueAtTime(0.001, now + offset);
             gain.gain.exponentialRampToValueAtTime(0.2, now + offset + 0.02);
             gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + dur);
@@ -549,8 +857,7 @@
           return;
         }
         tone.pattern.forEach((offset, idx) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
+          const osc = ctx.createOscillator(), gain = ctx.createGain();
           osc.type = idx % 2 === 0 ? "triangle" : "sine";
           osc.frequency.setValueAtTime(tone.freqs[idx % tone.freqs.length], now + offset);
           gain.gain.setValueAtTime(0.001, now + offset);
@@ -561,18 +868,14 @@
         });
       } catch {}
     }
-
     function playDetectorBeep(distMeters) {
       try {
-        const ctx = ensureAudioCtx();
-        if (!ctx) return;
+        const ctx = ensureAudioCtx(); if (!ctx) return;
         const now = ctx.currentTime;
         const norm = Math.max(0, Math.min(1, distMeters / 1500));
-        const freq = 1400 - (norm * 680); // Closer = higher pitch
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(freq, now);
+        const freq = 1400 - (norm * 680);
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = "sine"; osc.frequency.setValueAtTime(freq, now);
         gain.gain.setValueAtTime(0.001, now);
         gain.gain.exponentialRampToValueAtTime(0.14, now + 0.01);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
@@ -580,19 +883,16 @@
         osc.start(now); osc.stop(now + 0.09);
       } catch {}
     }
-
     function getNearestDetectorDistanceM() {
       if (state.role !== "customer") return null;
-      const originPt = getOriginPt();
-      let best = Infinity;
+      const originPt = getOriginPt(); let best = Infinity;
       Object.entries(state.alarms).forEach(([key, al]) => {
         if (!al || !al.enabled || !al.detector) return;
         if (key === "idle" && vendorIdlePresence && Number.isFinite(Number(vendorIdlePresence.liveLat))) {
           const d = distM(originPt, [Number(vendorIdlePresence.liveLat), Number(vendorIdlePresence.liveLng)]);
           if (d < best) best = d;
         } else if (key.startsWith("route_")) {
-          const rid = key.replace("route_", "");
-          const r = state.routes.find(x => x.id === rid);
+          const r = state.routes.find(x => x.id === key.replace("route_", ""));
           if (r && Number.isFinite(Number(r.liveLat))) {
             const d = distM(originPt, [Number(r.liveLat), Number(r.liveLng)]);
             if (d < best) best = d;
@@ -601,32 +901,22 @@
       });
       return Number.isFinite(best) ? best : null;
     }
-
     function runDetectorLoop() {
       if (detectorTimer) { clearTimeout(detectorTimer); detectorTimer = null; }
       const d = getNearestDetectorDistanceM();
       if (d !== null) {
         playDetectorBeep(d);
-        // Far (1500m+) -> ~2000ms gap, Very close (<50m) -> ~180ms gap
         const intervalMs = Math.round(180 + Math.min(1, d / 1500) * 1820);
         detectorTimer = setTimeout(runDetectorLoop, intervalMs);
-      } else {
-        detectorTimer = setTimeout(runDetectorLoop, 1500);
-      }
+      } else detectorTimer = setTimeout(runDetectorLoop, 1500);
     }
-
     function syncDetectorToggleBtn() {
       const btn = document.getElementById("detectorToggleBtn");
       if (!btn) return;
       btn.classList.toggle("active", pendingDetectorActive);
       btn.textContent = `📡 Metal Detector (ටීක් ටීක්): ${pendingDetectorActive ? "ON" : "OFF"}`;
     }
-    function togglePendingDetectorMode() {
-      pendingDetectorActive = !pendingDetectorActive;
-      syncDetectorToggleBtn();
-      if (pendingDetectorActive) playDetectorBeep(300);
-    }
-
+    function togglePendingDetectorMode() { pendingDetectorActive = !pendingDetectorActive; syncDetectorToggleBtn(); if (pendingDetectorActive) playDetectorBeep(300); }
     function openBellToneModal(key, lat, lng, label) {
       pendingBellCtx = { key, lat, lng, label };
       const cur = state.alarms[key];
@@ -634,57 +924,34 @@
       pendingDetectorActive = !!cur?.detector;
       document.getElementById("bellToneTitle").textContent = `🔔 ${label || "Alarm"} — Tone තෝරන්න`;
       document.getElementById("bellMetersInput").value = cur?.meters || DEFAULT_ALARM_METERS;
-      syncDetectorToggleBtn();
-      renderBellToneList();
+      syncDetectorToggleBtn(); renderBellToneList();
       document.getElementById("bellToneModal").classList.remove("hidden");
       playBellTonePreview(selectedBellToneId);
     }
     function renderBellToneList() {
-      const box = document.getElementById("bellToneList");
-      box.innerHTML = BELL_TONES.map(t =>
+      document.getElementById("bellToneList").innerHTML = BELL_TONES.map(t =>
         `<button type="button" class="tone-btn ${t.id === selectedBellToneId ? "selected" : ""}" onclick="selectBellTone(${t.id})"><span>${t.name}</span><span>▶ Test</span></button>`
       ).join("");
     }
-    function selectBellTone(toneId) {
-      selectedBellToneId = toneId;
-      renderBellToneList();
-      playBellTonePreview(toneId);
-    }
+    function selectBellTone(toneId) { selectedBellToneId = toneId; renderBellToneList(); playBellTonePreview(toneId); }
     function saveBellToneAlarm() {
       if (!pendingBellCtx) return;
       const meters = Math.max(50, Number(document.getElementById("bellMetersInput").value) || DEFAULT_ALARM_METERS);
-      state.alarms[pendingBellCtx.key] = {
-        enabled: true,
-        toneId: selectedBellToneId,
-        detector: pendingDetectorActive,
-        meters,
-        lat: pendingBellCtx.lat,
-        lng: pendingBellCtx.lng
-      };
-      saveAlarmsStorage();
-      document.getElementById("bellToneModal").classList.add("hidden");
-      runDetectorLoop();
-      refreshCustomer(false);
+      state.alarms[pendingBellCtx.key] = { enabled: true, toneId: selectedBellToneId, detector: pendingDetectorActive, meters, lat: pendingBellCtx.lat, lng: pendingBellCtx.lng };
+      saveAlarmsStorage(); document.getElementById("bellToneModal").classList.add("hidden"); runDetectorLoop(); refreshCustomer(false);
     }
     function disableBellToneAlarm() {
       if (!pendingBellCtx) return;
       delete state.alarms[pendingBellCtx.key];
-      saveAlarmsStorage();
-      document.getElementById("bellToneModal").classList.add("hidden");
-      refreshCustomer(false);
+      saveAlarmsStorage(); document.getElementById("bellToneModal").classList.add("hidden"); refreshCustomer(false);
     }
 
     function saveVendorLastState() {
-      try {
-        localStorage.setItem(LAST_VENDOR_STATE_KEY, JSON.stringify({
-          role: state.role, activeRouteId, pendingTripMode, vendorVanVisible, routeLineVisible, modeVisible, me: state.me, heading: currentHeadingDeg
-        }));
-      } catch {}
+      try { localStorage.setItem(LAST_VENDOR_STATE_KEY, JSON.stringify({ role: state.role, activeRouteId, pendingTripMode, vendorVanVisible, routeLineVisible, modeVisible, me: state.me, heading: currentHeadingDeg })); } catch {}
     }
     function restoreVendorLastState() {
       try {
-        const raw = localStorage.getItem(LAST_VENDOR_STATE_KEY);
-        if (!raw) return;
+        const raw = localStorage.getItem(LAST_VENDOR_STATE_KEY); if (!raw) return;
         const s = JSON.parse(raw);
         if (s.activeRouteId) activeRouteId = s.activeRouteId;
         if (s.pendingTripMode) pendingTripMode = s.pendingTripMode;
@@ -696,19 +963,11 @@
       } catch {}
     }
 
-    function toggleAlarmDirect(key, lat, lng, label) {
-      openBellToneModal(key, lat, lng, label);
-    }
+    function toggleAlarmDirect(key, lat, lng, label) { openBellToneModal(key, lat, lng, label); }
     function checkAlarmTriggers(key, vanPos, targetPt, nowMs) {
-      const al = state.alarms[key];
-      if (!al || !al.enabled) return;
-      const d = distM(vanPos, targetPt);
-      const lastFired = lastAlarmFiredMap.get(key) || 0;
-      if (d <= al.meters && (nowMs - lastFired) > 25000) {
-        lastAlarmFiredMap.set(key, nowMs);
-        playBellTonePreview(al.toneId || 1);
-        showUiToast(`🔔 Alarm (Tone ${al.toneId || 1})! ${Math.round(d)}m ළඟයි`);
-      }
+      const al = state.alarms[key]; if (!al || !al.enabled) return;
+      const d = distM(vanPos, targetPt); const lastFired = lastAlarmFiredMap.get(key) || 0;
+      if (d <= al.meters && (nowMs - lastFired) > 25000) { lastAlarmFiredMap.set(key, nowMs); playBellTonePreview(al.toneId || 1); showUiToast(`🔔 Alarm (Tone ${al.toneId || 1})! ${Math.round(d)}m ළඟයි`); }
     }
 
     function syncCustomerPinMarkers(isIdleGreenOnly) {
@@ -743,17 +1002,9 @@
       const statusTag = st === "finished" ? "හෙට" : (st === "scheduled" ? "අද" : "LIVE");
       const headHtml = `<div class="van-head-row">${name ? `${name}<span class="van-status-tag">${statusTag}</span>` : `<span class="van-status-tag" style="margin-left:0">${statusTag}</span>`}</div>`;
       if (st === "idle") return headHtml;
-
-      let times = [];
-      if (Array.isArray(r.rounds) && r.rounds.length) {
-        times = r.rounds.map(rd => fmtAmPmFrom24(rd.time));
-      } else if (Array.isArray(r.slots) && r.slots.length) {
-        times = r.slots;
-      }
+      let times = Array.isArray(r.rounds) && r.rounds.length ? r.rounds.map(rd => fmtAmPmFrom24(rd.time)) : (Array.isArray(r.slots) ? r.slots : []);
       if (!times.length) return headHtml;
-
-      const timesHtml = times.map((t, i) => `<div>${i + 1}. ${t}</div>`).join("");
-      return headHtml + timesHtml;
+      return headHtml + times.map((t, i) => `<div>${i + 1}. ${t}</div>`).join("");
     }
 
     function handleCompassEvent(e) {
@@ -779,86 +1030,47 @@
         }
       }
     }
-    function attachCompassListeners() {
-      if (compassAttached) return;
-      compassAttached = true;
-      window.addEventListener("deviceorientationabsolute", handleCompassEvent, true);
-      window.addEventListener("deviceorientation", handleCompassEvent, true);
-    }
-    async function requestCompassPermission() {
-      attachCompassListeners();
-      if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
-        try { await DeviceOrientationEvent.requestPermission(); } catch {}
-      }
-    }
+    function attachCompassListeners() { if (compassAttached) return; compassAttached = true; window.addEventListener("deviceorientationabsolute", handleCompassEvent, true); window.addEventListener("deviceorientation", handleCompassEvent, true); }
+    async function requestCompassPermission() { attachCompassListeners(); if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") { try { await DeviceOrientationEvent.requestPermission(); } catch {} } }
 
     function getLineColorForStatus(statusMode) { return STATUS_LINE_COLORS[statusMode] || "#16a34a"; }
     function clearPlanePaths() { planePathMarkers.forEach(m => map.removeLayer(m)); planePathMarkers = []; }
-
     function renderPlanePathToDot(originPt, dotPt, distMeters, statusMode = "approaching") {
       if (!originPt || !dotPt || distMeters < 12) return;
-      const color = getLineColorForStatus(statusMode);
-      const rot = bearingDeg(originPt, dotPt);
-      const steps = 9, gap = new Set([4, 5]);
+      const color = getLineColorForStatus(statusMode), rot = bearingDeg(originPt, dotPt), steps = 9, gap = new Set([4, 5]);
       const planeSvg = `<svg class="plane-seg-svg" width="18" height="18" viewBox="0 0 24 24" style="transform:translate(-50%,-50%) rotate(${rot}deg)"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z" fill="${color}" stroke="#ffffff" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" /></svg>`;
       for (let i = 1; i < steps; i++) {
         if (gap.has(i)) continue;
-        const t = i / steps;
-        const pt = [originPt[0] + (dotPt[0] - originPt[0]) * t, originPt[1] + (dotPt[1] - originPt[1]) * t];
+        const t = i / steps, pt = [originPt[0] + (dotPt[0] - originPt[0]) * t, originPt[1] + (dotPt[1] - originPt[1]) * t];
         planePathMarkers.push(L.marker(pt, { interactive: false, zIndexOffset: 420, icon: L.divIcon({ className: "plane-host", html: planeSvg, iconSize: [0, 0], iconAnchor: [0, 0] }) }).addTo(map));
       }
       const mid = [(originPt[0] + dotPt[0]) / 2, (originPt[1] + dotPt[1]) / 2];
       planePathMarkers.push(L.marker(mid, { interactive: false, zIndexOffset: 460, icon: L.divIcon({ className: "plane-host", html: `<div class="plane-gap-label" style="color:${color}">${fmtDist(distMeters)}</div>`, iconSize: [0, 0], iconAnchor: [0, 0] }) }).addTo(map));
     }
-
     function syncTetherDashedLine(routeId, vanPos, nearestPt, originPt, statusMode) {
-      const color = getLineColorForStatus(statusMode);
-      const targetPt = nearestPt || originPt;
-      if (distM(vanPos, targetPt) < 8) {
-        const existing = tetherLinesMap.get(routeId);
-        if (existing) { map.removeLayer(existing); tetherLinesMap.delete(routeId); }
-        return;
-      }
-      const opacity = statusMode === "finished" ? 0.55 : 0.88;
-      const dashClass = statusMode === "approaching" ? "flow-dash" : "";
+      const color = getLineColorForStatus(statusMode), targetPt = nearestPt || originPt;
+      if (distM(vanPos, targetPt) < 8) { const ex = tetherLinesMap.get(routeId); if (ex) { map.removeLayer(ex); tetherLinesMap.delete(routeId); } return; }
+      const opacity = statusMode === "finished" ? 0.55 : 0.88, dashClass = statusMode === "approaching" ? "flow-dash" : "";
       let line = tetherLinesMap.get(routeId);
-      if (!line) {
-        line = L.polyline([vanPos, targetPt], { color, weight: 2.5, dashArray: "8,8", opacity, className: dashClass }).addTo(map);
-        tetherLinesMap.set(routeId, line);
-      } else {
-        line.setLatLngs([vanPos, targetPt]);
-        line.setStyle({ color, opacity, className: dashClass });
-      }
+      if (!line) { line = L.polyline([vanPos, targetPt], { color, weight: 2.5, dashArray: "8,8", opacity, className: dashClass }).addTo(map); tetherLinesMap.set(routeId, line); }
+      else { line.setLatLngs([vanPos, targetPt]); line.setStyle({ color, opacity, className: dashClass }); }
     }
-
-    function hasRecentLiveHeartbeat(r, nowMs) {
-      if (!r || r.paused) return false;
-      const hb = Number(r.liveHeartbeatAt || 0);
-      return hb > 0 && (nowMs - hb) <= LIVE_HEARTBEAT_MS;
-    }
-
+    function hasRecentLiveHeartbeat(r, nowMs) { if (!r || r.paused) return false; const hb = Number(r.liveHeartbeatAt || 0); return hb > 0 && (nowMs - hb) <= LIVE_HEARTBEAT_MS; }
     function isVendorCurrentlyOnline(nowMs = nowServerMs()) {
-      if (!vendorIdlePresence) return false;
-      if (vendorIdlePresence.online === false || vendorIdlePresence.paused === true) return false;
-      const ts = Number(vendorIdlePresence.liveHeartbeatAt || 0);
-      return ts > 0 && (nowMs - ts) <= IDLE_GPS_MAX_AGE_MS;
+      if (!vendorIdlePresence || vendorIdlePresence.online === false || vendorIdlePresence.paused === true) return false;
+      const ts = Number(vendorIdlePresence.liveHeartbeatAt || 0); return ts > 0 && (nowMs - ts) <= IDLE_GPS_MAX_AGE_MS;
     }
-
     function resolveCustomerStatus(r, nowMs = nowServerMs()) {
       if (!r || r._isIdlePresence) return "idle";
       if (r.statusMode === "finished") return "finished";
       if (r.statusMode === "scheduled") return "scheduled";
-      if (r.statusMode === "approaching") {
-        if (r.tripStarted === true && hasRecentLiveHeartbeat(r, nowMs)) return "approaching";
-        return "idle";
-      }
+      if (r.statusMode === "approaching") return (r.tripStarted === true && hasRecentLiveHeartbeat(r, nowMs)) ? "approaching" : "idle";
       return "idle";
     }
 
     function syncSwitchButtons() {
       ["approaching", "scheduled", "finished"].forEach(m => {
-        const btn = document.getElementById(`visBtn_${m}`);
-        if (!btn) return;
+        const btn = document.getElementById(`visBtn_${m}`); if (!btn) return;
         btn.textContent = modeVisible[m] ? (m === "approaching" ? "👁️ Visible" : "👁️ Vis") : "🙈 Hidden";
         btn.classList.toggle("off", !modeVisible[m]);
       });
@@ -873,15 +1085,9 @@
     function toggleModeVisible(mode) { modeVisible[mode] = !modeVisible[mode]; syncSwitchButtons(); saveVendorLastState(); publishVendorVisibility(); syncVendorOverlays(); }
     function toggleRouteVisible() { routeLineVisible = !routeLineVisible; syncSwitchButtons(); saveVendorLastState(); publishVendorVisibility(); syncVendorOverlays(); }
     function toggleVendorVanVisible() {
-      vendorVanVisible = !vendorVanVisible;
-      syncSwitchButtons(); saveVendorLastState(); publishVendorVisibility();
-      if (!vendorVanVisible && rtdbEnabled && rtdb) {
-        rtdb.ref("live/_vendor_idle").remove().catch(() => {});
-        if (activeRouteId) rtdb.ref(`live/${activeRouteId}/online`).set(false).catch(() => {});
-      } else if (vendorVanVisible) {
-        const activeR = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
-        publishLiveGpsToCloud(activeR, state.me, currentHeadingDeg, 10, true, "gps");
-      }
+      vendorVanVisible = !vendorVanVisible; syncSwitchButtons(); saveVendorLastState(); publishVendorVisibility();
+      if (!vendorVanVisible && rtdbEnabled && rtdb) { rtdb.ref("live/_vendor_idle").remove().catch(() => {}); if (activeRouteId) rtdb.ref(`live/${activeRouteId}/online`).set(false).catch(() => {}); }
+      else if (vendorVanVisible) { const activeR = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null; publishLiveGpsToCloud(activeR, state.me, currentHeadingDeg, 10, true, "gps"); }
       syncVendorOverlays();
     }
     async function publishVendorVisibility() {
@@ -889,13 +1095,7 @@
       const payload = { vanVisible: vendorVanVisible, routeVisible: routeLineVisible, modeVisible, ts: nowServerMs() };
       try { await rtdb.ref("live/_vendor_vis").set(payload); if (activeRouteId) await rtdb.ref(`live/${activeRouteId}/vis`).set(payload); } catch {}
     }
-
-    function openTimetableForMode(mode) {
-      pendingTripMode = mode;
-      const r = (activeRouteId && state.routes.find(x => x.id === activeRouteId)) || state.routes[0];
-      if (!r) { openRoutePickerModal(mode); return; }
-      activeRouteId = r.id; r.statusMode = mode; saveVendorLastState(); openMultiRoundsModal(r);
-    }
+    function openTimetableForMode(mode) { pendingTripMode = mode; const r = (activeRouteId && state.routes.find(x => x.id === activeRouteId)) || state.routes[0]; if (!r) { openRoutePickerModal(mode); return; } activeRouteId = r.id; r.statusMode = mode; saveVendorLastState(); openMultiRoundsModal(r); }
     function openMultiRoundsModal(r) {
       pendingScheduleRouteId = r.id;
       const head = r.statusMode === "finished" ? "⚪ හෙට Timetable" : "🔵 අද Timetable";
@@ -907,8 +1107,7 @@
       document.getElementById("multiRoundsModal").classList.remove("hidden");
     }
     function addRoundTimeRow(timeVal = "08:00", num = null) {
-      const box = document.getElementById("multiRoundsRows");
-      const n = num || (box.children.length + 1);
+      const box = document.getElementById("multiRoundsRows"); const n = num || (box.children.length + 1);
       const row = document.createElement("div"); row.className = "round-row";
       row.innerHTML = `<span class="rd-num">${n}.</span><input type="time" class="rd-time" value="${timeVal}" /><button type="button" class="red" style="width:auto;padding:5px 9px" onclick="this.parentElement.remove()">✕</button>`;
       box.appendChild(row);
@@ -917,182 +1116,88 @@
       const r = state.routes.find(x => x.id === pendingScheduleRouteId); if (!r) return;
       const rows = [...document.querySelectorAll("#multiRoundsRows .round-row")];
       r.rounds = rows.map((row, i) => ({ label: `${i + 1}`, time: row.querySelector(".rd-time").value || "08:00" }));
-      r.slots = r.rounds.map(rd => fmtAmPmFrom24(rd.time));
-      r.note = document.getElementById("roundNoteInput").value.trim();
-      r.updatedAt = nowServerMs();
+      r.slots = r.rounds.map(rd => fmtAmPmFrom24(rd.time)); r.note = document.getElementById("roundNoteInput").value.trim(); r.updatedAt = nowServerMs();
       document.getElementById("multiRoundsModal").classList.add("hidden");
-      await writeRouteToCloud(r);
-      await publishLiveGpsToCloud(r, state.me, currentHeadingDeg, 10, true, "gps");
+      await writeRouteToCloud(r); await publishLiveGpsToCloud(r, state.me, currentHeadingDeg, 10, true, "gps");
       syncVendorOverlays(); refreshCustomer(true); showUiToast("✅ Timetable Save වුණා");
     }
-
     function openRoutePickerModal(mode) {
       pendingTripMode = mode;
       const list = document.getElementById("routePickerList");
-      list.innerHTML = state.routes.length
-        ? state.routes.map(r => `<button type="button" class="route-pick-item" onclick="onPickRouteForTrip('${r.id}')"><strong>🚐 ${r.routeName || r.bakery}</strong><div style="font-size:11px;color:#475569">${r.name}</div></button>`).join("")
-        : `<div style="font-size:12px">පාරවල් නැත. "Start / End" බටන් එකෙන් GPS පාරක් රෙකෝඩ් කරන්න.</div>`;
+      list.innerHTML = state.routes.length ? state.routes.map(r => `<button type="button" class="route-pick-item" onclick="onPickRouteForTrip('${r.id}')"><strong>🚐 ${r.routeName || r.bakery}</strong><div style="font-size:11px;color:#475569">${r.name}</div></button>`).join("") : `<div style="font-size:12px">පාරවල් නැත. "Start / End" හෝ "Manual" බටන් එකෙන් පාරක් සාදන්න.</div>`;
       document.getElementById("routePickerModal").classList.remove("hidden");
     }
     async function onPickRouteForTrip(routeId) {
       document.getElementById("routePickerModal").classList.add("hidden");
       const r = state.routes.find(x => x.id === routeId); if (!r) return;
-      activeRouteId = r.id; state.selectedId = r.id; lastEndedPos = null;
-      buildMetrics(r);
-      r.statusMode = pendingTripMode; r.tripStarted = pendingTripMode === "approaching";
-      r.paused = false; r.liveLat = state.me[0]; r.liveLng = state.me[1]; r.liveMode = "gps";
-      r.liveHeartbeatAt = nowServerMs(); r.updatedAt = nowServerMs();
-      modeVisible[pendingTripMode] = true;
-      syncSwitchButtons(); saveVendorLastState();
-      await writeRouteToCloud(r);
-      await publishLiveGpsToCloud(r, state.me, currentHeadingDeg, 5, true, "gps");
-      await publishVendorVisibility();
-      if (pendingTripMode === "scheduled" || pendingTripMode === "finished") openMultiRoundsModal(r);
-      else syncVendorOverlays();
+      activeRouteId = r.id; state.selectedId = r.id; lastEndedPos = null; buildMetrics(r);
+      r.statusMode = pendingTripMode; r.tripStarted = pendingTripMode === "approaching"; r.paused = false;
+      r.liveLat = state.me[0]; r.liveLng = state.me[1]; r.liveMode = "gps"; r.liveHeartbeatAt = nowServerMs(); r.updatedAt = nowServerMs();
+      modeVisible[pendingTripMode] = true; syncSwitchButtons(); saveVendorLastState();
+      await writeRouteToCloud(r); await publishLiveGpsToCloud(r, state.me, currentHeadingDeg, 5, true, "gps"); await publishVendorVisibility();
+      if (pendingTripMode === "scheduled" || pendingTripMode === "finished") openMultiRoundsModal(r); else syncVendorOverlays();
     }
-
     async function finishVendorTrip() {
-      const r = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
-      lastEndedPos = [...state.me];
+      const r = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null; lastEndedPos = [...state.me];
       if (r) {
         r.statusMode = "finished"; r.tripStarted = false; r.paused = false; r.liveLat = state.me[0]; r.liveLng = state.me[1]; r.updatedAt = nowServerMs();
         if (!r.rounds?.length) r.rounds = [{ label: "1", time: "07:30" }, { label: "2", time: "15:30" }];
-        r.slots = r.rounds.map(rd => fmtAmPmFrom24(rd.time));
-        saveVendorLastState();
-        await writeRouteToCloud(r);
+        r.slots = r.rounds.map(rd => fmtAmPmFrom24(rd.time)); saveVendorLastState(); await writeRouteToCloud(r);
         if (rtdbEnabled && rtdb) await rtdb.ref(`live/${r.id}`).set({ mode: "gps", lat: state.me[0], lng: state.me[1], heading: currentHeadingDeg, statusMode: "finished", tripStarted: false, paused: false, online: false, ts: nowServerMs() }).catch(() => {});
       }
       if (rtdbEnabled && rtdb) await rtdb.ref("live/_vendor_idle").remove().catch(() => {});
-      vendorIdlePresence = null;
-      syncVendorOverlays(); refreshCustomer(true);
-      if (r) openMultiRoundsModal(r);
+      vendorIdlePresence = null; syncVendorOverlays(); refreshCustomer(true); if (r) openMultiRoundsModal(r);
     }
-
-    function openRecordRoutePrompt() {
-      document.getElementById("menuDrawer").classList.add("hidden");
-      document.getElementById("recordPromptModal").classList.remove("hidden");
-    }
+    function openRecordRoutePrompt() { document.getElementById("menuDrawer").classList.add("hidden"); document.getElementById("recordPromptModal").classList.remove("hidden"); }
     function startRecordedRoute() {
-      recDraftMeta = {
-        routeName: document.getElementById("recRouteName").value.trim() || `GPS පාර #${state.routes.length + 1}`,
-        bakery: document.getElementById("recBakery").value.trim() || "බේකරි"
-      };
-      document.getElementById("recordPromptModal").classList.add("hidden");
-      isRecordingRoute = true;
-      recordedCoords = [[...state.me]];
+      recDraftMeta = { routeName: document.getElementById("recRouteName").value.trim() || `GPS පාර #${state.routes.length + 1}`, bakery: document.getElementById("recBakery").value.trim() || "බේකරි" };
+      document.getElementById("recordPromptModal").classList.add("hidden"); isRecordingRoute = true; recordedCoords = [[...state.me]];
       recLine.setLatLngs(recordedCoords).addTo(map);
-      document.getElementById("telemetryStack").classList.add("hidden");
-      document.getElementById("hudTop").classList.add("hidden");
-      document.getElementById("vendorDock").classList.add("hidden");
-      document.getElementById("recBar").classList.remove("hidden");
-      showUiToast("📍 GPS Route Recording Started");
+      ["telemetryStack", "hudTop", "vendorDock"].forEach(id => document.getElementById(id).classList.add("hidden"));
+      document.getElementById("recBar").classList.remove("hidden"); showUiToast("📍 GPS Route Recording Started");
     }
     function cancelRecordedRoute() {
-      isRecordingRoute = false; recordedCoords = []; recDraftMeta = null;
-      map.removeLayer(recLine);
+      isRecordingRoute = false; recordedCoords = []; recDraftMeta = null; map.removeLayer(recLine);
       document.getElementById("recBar").classList.add("hidden");
-      document.getElementById("telemetryStack").classList.remove("hidden");
-      document.getElementById("hudTop").classList.remove("hidden");
-      applyRoleVisibility();
-      showUiToast("✕ Recording Cancelled");
+      ["telemetryStack", "hudTop"].forEach(id => document.getElementById(id).classList.remove("hidden"));
+      applyRoleVisibility(); showUiToast("✕ Recording Cancelled");
     }
     async function finishRecordedRoute() {
       const coords = recordedCoords.length >= 2 ? recordedCoords : [[...state.me], [state.me[0] + 0.0005, state.me[1] + 0.0005]];
-      const r = {
-        id: "r_" + Date.now(),
-        routeName: recDraftMeta?.routeName || `GPS පාර #${state.routes.length + 1}`,
-        bakery: recDraftMeta?.bakery || "බේකරි",
-        name: "GPS Vendor",
-        phone: "0770000000",
-        slots: ["07:30 AM", "03:30 PM"],
-        rounds: [{ label: "1", time: "07:30" }, { label: "2", time: "15:30" }],
-        statusMode: pendingTripMode || "scheduled",
-        coords
-      };
-      buildMetrics(r); state.routes.push(r); activeRouteId = r.id;
-      isRecordingRoute = false; recordedCoords = []; recDraftMeta = null;
-      map.removeLayer(recLine);
+      const r = { id: "r_" + Date.now(), routeName: recDraftMeta?.routeName || `GPS පාර #${state.routes.length + 1}`, bakery: recDraftMeta?.bakery || "බේකරි", name: "GPS Vendor", phone: "0770000000", slots: ["07:30 AM", "03:30 PM"], rounds: [{ label: "1", time: "07:30" }, { label: "2", time: "15:30" }], statusMode: pendingTripMode || "scheduled", coords };
+      buildMetrics(r); state.routes.push(r); activeRouteId = r.id; isRecordingRoute = false; recordedCoords = []; recDraftMeta = null; map.removeLayer(recLine);
       document.getElementById("recBar").classList.add("hidden");
-      document.getElementById("telemetryStack").classList.remove("hidden");
-      document.getElementById("hudTop").classList.remove("hidden");
-      saveVendorLastState();
-      await writeRouteToCloud(r);
-      applyRoleVisibility();
-      showUiToast("✅ GPS පාර Save වුණා");
+      ["telemetryStack", "hudTop"].forEach(id => document.getElementById(id).classList.remove("hidden"));
+      saveVendorLastState(); await writeRouteToCloud(r); applyRoleVisibility(); showUiToast("✅ GPS පාර Save වුණා");
     }
 
     function updateGpsWaveAt(pos, heading, color, waves) {
-      if (state.role !== "vendor" || !vendorVanVisible) {
-        if (gpsWaveMarker) { map.removeLayer(gpsWaveMarker); gpsWaveMarker = null; gpsWaveSig = ""; }
-        return;
-      }
+      if (state.role !== "vendor" || !vendorVanVisible || isManualDrawing) { if (gpsWaveMarker) { map.removeLayer(gpsWaveMarker); gpsWaveMarker = null; gpsWaveSig = ""; } return; }
       const sig = `${color}|${waves ? "W" : "NW"}`;
       const html = `<div class="gps-wave-wrap ${waves ? "" : "no-waves"}" style="--st-color:${color}"><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-heading-rot" style="transform:rotate(${heading}deg)"><div class="gps-nose-arrow"></div><div class="gps-van-core" style="transform:rotate(${-heading}deg)">🚐</div></div></div>`;
-      if (!gpsWaveMarker || gpsWaveSig !== sig) {
-        if (gpsWaveMarker) map.removeLayer(gpsWaveMarker);
-        gpsWaveSig = sig;
-        gpsWaveMarker = L.marker(pos, { interactive: false, zIndexOffset: 850, icon: L.divIcon({ className: "gps-wave-host", html, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map);
-      } else {
-        gpsWaveMarker.setLatLng(pos);
-        const el = gpsWaveMarker.getElement();
-        if (el) {
-          const rot = el.querySelector(".gps-heading-rot");
-          const core = el.querySelector(".gps-van-core");
-          if (rot) rot.style.transform = `rotate(${heading}deg)`;
-          if (core) core.style.transform = `rotate(${-heading}deg)`;
-        }
-      }
+      if (!gpsWaveMarker || gpsWaveSig !== sig) { if (gpsWaveMarker) map.removeLayer(gpsWaveMarker); gpsWaveSig = sig; gpsWaveMarker = L.marker(pos, { interactive: false, zIndexOffset: 850, icon: L.divIcon({ className: "gps-wave-host", html, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map); }
+      else { gpsWaveMarker.setLatLng(pos); const el = gpsWaveMarker.getElement(); if (el) { el.querySelector(".gps-heading-rot").style.transform = `rotate(${heading}deg)`; el.querySelector(".gps-van-core").style.transform = `rotate(${-heading}deg)`; } }
     }
-
     function updateScheduleBadgeForRoute(r, pos, color, effectiveMode) {
-      if (state.role !== "vendor" || !vendorVanVisible || !r || (effectiveMode !== "scheduled" && effectiveMode !== "finished")) {
-        if (scheduleBadgeMarker) { map.removeLayer(scheduleBadgeMarker); scheduleBadgeMarker = null; }
-        return;
-      }
+      if (state.role !== "vendor" || !vendorVanVisible || isManualDrawing || !r || (effectiveMode !== "scheduled" && effectiveMode !== "finished")) { if (scheduleBadgeMarker) { map.removeLayer(scheduleBadgeMarker); scheduleBadgeMarker = null; } return; }
       const head = effectiveMode === "finished" ? "⚪ හෙට" : "🔵 අද";
-      const lines = Array.isArray(r.rounds) && r.rounds.length
-        ? r.rounds.map((rd, i) => `${i + 1}. ${fmtAmPmFrom24(rd.time)}`).join("<br>")
-        : "";
+      const lines = Array.isArray(r.rounds) && r.rounds.length ? r.rounds.map((rd, i) => `${i + 1}. ${fmtAmPmFrom24(rd.time)}`).join("<br>") : "";
       const html = `<div class="schedule-rounds-badge" style="--st-color:${color}"><div class="sr-head">${head} · ${r.routeName || r.bakery}</div>${lines ? `<div>${lines}</div>` : ""}</div>`;
       const icon = L.divIcon({ className: "schedule-badge-host", html, iconSize:[0,0], iconAnchor:[0,0] });
       if (!scheduleBadgeMarker) scheduleBadgeMarker = L.marker(pos, { interactive: false, zIndexOffset: 940, icon }).addTo(map);
       else { scheduleBadgeMarker.setLatLng(pos); scheduleBadgeMarker.setIcon(icon); }
     }
-
-    function resolveVendorEffectiveStatus(r, nowMs) {
-      if (!r) return "idle";
-      const rawSt = resolveCustomerStatus(r, nowMs);
-      if (rawSt === "idle") return "idle";
-      if (!modeVisible[rawSt]) return "idle";
-      return rawSt;
-    }
-
+    function resolveVendorEffectiveStatus(r, nowMs) { if (!r) return "idle"; const rawSt = resolveCustomerStatus(r, nowMs); return (rawSt === "idle" || !modeVisible[rawSt]) ? "idle" : rawSt; }
     function syncVendorOverlays() {
-      const r = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
-      const nowMs = nowServerMs();
-      const rawSt = r ? resolveCustomerStatus(r, nowMs) : "idle";
-      const effSt = resolveVendorEffectiveStatus(r, nowMs);
-      const color = getLineColorForStatus(effSt);
-      const nowPos = [...state.me];
-
+      if (isManualDrawing) return;
+      const r = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null, nowMs = nowServerMs();
+      const rawSt = r ? resolveCustomerStatus(r, nowMs) : "idle", effSt = resolveVendorEffectiveStatus(r, nowMs);
+      const color = getLineColorForStatus(effSt), nowPos = [...state.me];
       document.getElementById("vendorEndTripBtn").classList.toggle("hidden", !(state.role === "vendor" && r && rawSt !== "finished"));
       if (state.role !== "vendor") return;
-
-      updateGpsWaveAt(nowPos, currentHeadingDeg, color, true);
-      updateScheduleBadgeForRoute(r, nowPos, color, effSt);
-
-      if (routeLineVisible && effSt !== "idle" && r?.coords?.length >= 2) {
-        routeLine.setLatLngs(r.coords);
-        routeLine.setStyle({ color, weight: 4.5, opacity: effSt === "finished" ? 0.35 : 0.78, dashArray: "8,8" }).addTo(map);
-      } else map.removeLayer(routeLine);
-
-      if (vendorVanVisible && rtdbEnabled && rtdb) {
-        const now = Date.now();
-        if (now - lastIdleHeartbeatMs > 4000) {
-          lastIdleHeartbeatMs = now;
-          publishLiveGpsToCloud(r, nowPos, currentHeadingDeg, 10, false, "gps");
-        }
-      }
+      updateGpsWaveAt(nowPos, currentHeadingDeg, color, true); updateScheduleBadgeForRoute(r, nowPos, color, effSt);
+      if (routeLineVisible && effSt !== "idle" && r?.coords?.length >= 2) { routeLine.setLatLngs(r.coords); routeLine.setStyle({ color, weight: 4.5, opacity: effSt === "finished" ? 0.35 : 0.78, dashArray: "8,8" }).addTo(map); } else map.removeLayer(routeLine);
+      if (vendorVanVisible && rtdbEnabled && rtdb) { const now = Date.now(); if (now - lastIdleHeartbeatMs > 4000) { lastIdleHeartbeatMs = now; publishLiveGpsToCloud(r, nowPos, currentHeadingDeg, 10, false, "gps"); } }
     }
 
     function getCustomerRoutesToRender(nowMs) {
@@ -1100,19 +1205,14 @@
       const onlineNow = isVendorCurrentlyOnline(nowMs);
       const list = state.routes.filter(r => {
         const st = resolveCustomerStatus(r, nowMs);
-        if (st === "idle") return false;
-        if (!modeVisible[st]) return false;
-        if (r.vis && r.vis.vanVisible === false) return false;
+        if (st === "idle" || !modeVisible[st] || (r.vis && r.vis.vanVisible === false)) return false;
         if (st === "approaching") return onlineNow && r.online !== false && !r.paused;
         if (st === "scheduled") return !r.paused;
         if (st === "finished") return !(lastEndedPos && r.liveLat && distM(lastEndedPos, [r.liveLat, r.liveLng]) > RELOCATE_RESET_METERS);
         return false;
       });
       if (list.length) return list;
-
-      if (onlineNow && vendorIdlePresence && Number.isFinite(Number(vendorIdlePresence.liveLat))) {
-        return [vendorIdlePresence];
-      }
+      if (onlineNow && vendorIdlePresence && Number.isFinite(Number(vendorIdlePresence.liveLat))) return [vendorIdlePresence];
       return [];
     }
 
@@ -1120,105 +1220,61 @@
       if (state.role !== "customer") return;
       const nowMs = nowServerMs(), originPt = getOriginPt(), rangeM = RANGE_STEPS[state.rangeIdx];
       rangeCircle.setLatLng(originPt); rangeCircle.setRadius(rangeM);
-      const routesToShow = getCustomerRoutesToRender(nowMs);
-      const onlineNow = isVendorCurrentlyOnline(nowMs);
+      const routesToShow = getCustomerRoutesToRender(nowMs), onlineNow = isVendorCurrentlyOnline(nowMs);
       const isIdleGreenOnly = routesToShow.length > 0 && routesToShow.every(r => resolveCustomerStatus(r, nowMs) === "idle");
       syncCustomerPinMarkers(isIdleGreenOnly);
-
       const activeIds = new Set(routesToShow.map(r => r.id));
       vanMarkersMap.forEach((m, id) => { if (!activeIds.has(id)) { map.removeLayer(m); vanMarkersMap.delete(id); vanIconSigMap.delete(id); } });
       tetherLinesMap.forEach((l, id) => { if (!activeIds.has(id)) { map.removeLayer(l); tetherLinesMap.delete(id); } });
       routeLinesMap.forEach((arr, id) => { if (!activeIds.has(id)) { arr.forEach(l => map.removeLayer(l)); routeLinesMap.delete(id); } });
-
-      const clusters = [], cardItems = [], planeParts = [];
-      let anyGpsLive = false;
-
+      const clusters = [], cardItems = [], planeParts = []; let anyGpsLive = false;
       for (const r of routesToShow) {
-        const st = resolveCustomerStatus(r, nowMs);
-        const hasLive = Number.isFinite(Number(r.liveLat)) && Number.isFinite(Number(r.liveLng));
+        const st = resolveCustomerStatus(r, nowMs), hasLive = Number.isFinite(Number(r.liveLat)) && Number.isFinite(Number(r.liveLng));
         if (hasLive && st === "approaching" && onlineNow) anyGpsLive = true;
-        const vanPos = hasLive ? [Number(r.liveLat), Number(r.liveLng)] : (r.coords?.[0] || state.me);
-        const color = getLineColorForStatus(st);
+        const vanPos = hasLive ? [Number(r.liveLat), Number(r.liveLng)] : (r.coords?.[0] || state.me), color = getLineColorForStatus(st);
         const hasRouteCoords = Array.isArray(r.coords) && r.coords.length >= 2;
         const nearest = hasRouteCoords ? nearestPointOnRoute(r, originPt) : { pt: vanPos, dist: distM(originPt, vanPos) };
-
         if (st === "idle") checkAlarmTriggers("idle", vanPos, state.hasPin ? state.pin : state.me, nowMs);
-
         const showRoute = routeLineVisible && !(r.vis && r.vis.routeVisible === false) && st !== "idle" && hasRouteCoords;
-        if (rebuildCards || !routeLinesMap.has(r.id)) {
-          (routeLinesMap.get(r.id) || []).forEach(l => map.removeLayer(l));
-          routeLinesMap.set(r.id, showRoute ? [L.polyline(r.coords, { color, weight: 4.5, opacity: st === "finished" ? 0.35 : 0.85, dashArray: st === "finished" ? "6,8" : null }).addTo(map)] : []);
-        }
-
+        if (rebuildCards || !routeLinesMap.has(r.id)) { (routeLinesMap.get(r.id) || []).forEach(l => map.removeLayer(l)); routeLinesMap.set(r.id, showRoute ? [L.polyline(r.coords, { color, weight: 4.5, opacity: st === "finished" ? 0.35 : 0.85, dashArray: st === "finished" ? "6,8" : null }).addTo(map)] : []); }
         if (st !== "idle") syncTetherDashedLine(r.id, vanPos, hasRouteCoords ? nearest.pt : originPt, originPt, st);
-        else { const existingTether = tetherLinesMap.get(r.id); if (existingTether) { map.removeLayer(existingTether); tetherLinesMap.delete(r.id); } }
-
-        const deg = Number(r.gpsHeading) || 0;
-        const showWaves = onlineNow;
-        const vanLabelHtml = getCustomerVanLabelHtml(r, st);
+        else { const ex = tetherLinesMap.get(r.id); if (ex) { map.removeLayer(ex); tetherLinesMap.delete(r.id); } }
+        const deg = Number(r.gpsHeading) || 0, showWaves = onlineNow, vanLabelHtml = getCustomerVanLabelHtml(r, st);
         const iconHtml = `<div class="van-anchor ${showWaves ? "" : "no-waves"}" style="--st-color:${color}"><div class="van-rings"><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div></div><div class="van-rot" style="transform:rotate(${deg}deg)"><div class="van-nose"></div><div class="van-core" style="transform:rotate(${-deg}deg)">🚐</div></div><div class="van-times-plain">${vanLabelHtml}</div></div>`;
         const sig = `${st}|${showWaves ? "W" : "NW"}|${Math.round(deg/4)*4}|${vanLabelHtml}`;
         let vanM = vanMarkersMap.get(r.id);
-        if (!vanM) {
-          vanM = L.marker(vanPos, { icon: L.divIcon({ className: "van-marker-host", html: iconHtml, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map);
-          vanMarkersMap.set(r.id, vanM); vanIconSigMap.set(r.id, sig);
-        } else {
-          vanM.setLatLng(vanPos);
-          if (vanIconSigMap.get(r.id) !== sig) { vanIconSigMap.set(r.id, sig); vanM.setIcon(L.divIcon({ className: "van-marker-host", html: iconHtml, iconSize:[0,0], iconAnchor:[0,0] })); }
-        }
-
+        if (!vanM) { vanM = L.marker(vanPos, { icon: L.divIcon({ className: "van-marker-host", html: iconHtml, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map); vanMarkersMap.set(r.id, vanM); vanIconSigMap.set(r.id, sig); }
+        else { vanM.setLatLng(vanPos); if (vanIconSigMap.get(r.id) !== sig) { vanIconSigMap.set(r.id, sig); vanM.setIcon(L.divIcon({ className: "van-marker-host", html: iconHtml, iconSize:[0,0], iconAnchor:[0,0] })); } }
         if (st !== "idle") {
-          const overlap = distM(vanPos, nearest.pt) <= 35;
-          const bellAnchor = overlap ? [vanPos[0] - 0.00032, vanPos[1] + 0.00032] : nearest.pt;
-          const ptPx = map.latLngToContainerPoint(bellAnchor);
+          const overlap = distM(vanPos, nearest.pt) <= 35, bellAnchor = overlap ? [vanPos[0] - 0.00032, vanPos[1] + 0.00032] : nearest.pt, ptPx = map.latLngToContainerPoint(bellAnchor);
           let found = clusters.find(c => Math.hypot(ptPx.x - c.px, ptPx.y - c.py) <= 34);
-          if (found) found.items.push({ r, nearest, overlap, vanPos, st });
-          else clusters.push({ latlng: bellAnchor, px: ptPx.x, py: ptPx.y, items: [{ r, nearest, overlap, vanPos, st }] });
-
+          if (found) found.items.push({ r, nearest, overlap, vanPos, st }); else clusters.push({ latlng: bellAnchor, px: ptPx.x, py: ptPx.y, items: [{ r, nearest, overlap, vanPos, st }] });
           const distToBell = Math.round(distM(originPt, bellAnchor));
           if (distToBell <= rangeM || st === "approaching") planeParts.push({ r, targetPt: bellAnchor, distMeters: distToBell, statusMode: st });
           checkAlarmTriggers(`route_${r.id}`, vanPos, bellAnchor, nowMs);
         }
-
         const distToVan = Math.round(distM(originPt, vanPos));
-        if (!r._isIdlePresence && (nearest.dist <= rangeM || st !== "idle")) {
-          cardItems.push({ r, st, clockText: st === "finished" ? "හෙට" : (st === "scheduled" ? "අද" : fmtClock(distToVan / 9.7)), subText: `${fmtDist(nearest.dist)}` });
-        }
+        if (!r._isIdlePresence && (nearest.dist <= rangeM || st !== "idle")) cardItems.push({ r, st, clockText: st === "finished" ? "හෙට" : (st === "scheduled" ? "අද" : fmtClock(distToVan / 9.7)), subText: `${fmtDist(nearest.dist)}` });
       }
-
       document.getElementById("gpsStatusPill").textContent = anyGpsLive ? "📡 VENDOR GPS LIVE" : (onlineNow ? "🟢 VENDOR ONLINE" : "⚪ VENDOR OFFLINE");
       document.getElementById("gpsStatusPill").className = `gps-status-pill ${(anyGpsLive || onlineNow) ? "on" : ""}`;
       document.getElementById("diagPill").textContent = `DIAG: gps-only routes=${routesToShow.length} online=${onlineNow ? 1 : 0}`;
-
-      clusterMarkersMap.forEach(m => map.removeLayer(m)); clusterMarkersMap.clear();
-      bellLinkLinesMap.forEach(l => map.removeLayer(l)); bellLinkLinesMap.clear();
+      clusterMarkersMap.forEach(m => map.removeLayer(m)); clusterMarkersMap.clear(); bellLinkLinesMap.forEach(l => map.removeLayer(l)); bellLinkLinesMap.clear();
       clusters.forEach((c, idx) => {
-        const first = c.items[0];
-        const mode = first.st || resolveCustomerStatus(first.r, nowMs);
-        const color = getLineColorForStatus(mode);
+        const first = c.items[0], mode = first.st || resolveCustomerStatus(first.r, nowMs), color = getLineColorForStatus(mode);
         const cls = mode === "approaching" ? "live-red" : (mode === "scheduled" ? "scheduled-blue" : (mode === "finished" ? "finished-grey" : "standby-green"));
-        const alarmKey = `route_${first.r.id}`;
-        const armed = !!state.alarms[alarmKey]?.enabled;
-        const distToBell = distM(first.vanPos, c.latlng);
+        const alarmKey = `route_${first.r.id}`, armed = !!state.alarms[alarmKey]?.enabled, distToBell = distM(first.vanPos, c.latlng);
         const infoText = mode === "approaching" ? `${fmtDist(distToBell)} · ${fmtMins(distToBell)}` : fmtDist(distToBell);
         if (first.overlap && first.vanPos) bellLinkLinesMap.set(idx, L.polyline([first.vanPos, c.latlng], { color, weight: 1.8, dashArray: "4,5", opacity: 0.75 }).addTo(map));
         const labelText = (first.r.routeName || first.r.bakery || "Route").replace(/'/g, "");
         const html = `<div class="bell-cluster-wrap" style="--st-color:${color}"><div class="bell-btn ${cls} ${armed ? "alarm-armed" : ""}" onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()" onclick="event.stopPropagation();openBellToneModal('${alarmKey}',${c.latlng[0]},${c.latlng[1]},'${labelText}')">🔔</div><div class="bell-info-plain">${infoText}</div></div>`;
         clusterMarkersMap.set(idx, L.marker(c.latlng, { zIndexOffset: 500, icon: L.divIcon({ className: "cluster-marker-host", html, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map));
       });
-
       const planeSig = `${originPt[0].toFixed(5)},${originPt[1].toFixed(5)}|${rangeM}|` + planeParts.map(p => `${p.r.id}:${p.targetPt[0].toFixed(5)},${p.targetPt[1].toFixed(5)}:${p.statusMode}`).join("|");
-      if (rebuildCards || planeSig !== lastPlaneSig) {
-        lastPlaneSig = planeSig;
-        clearPlanePaths();
-        planeParts.forEach(p => renderPlanePathToDot(originPt, p.targetPt, p.distMeters, p.statusMode));
-      }
-
+      if (rebuildCards || planeSig !== lastPlaneSig) { lastPlaneSig = planeSig; clearPlanePaths(); planeParts.forEach(p => renderPlanePathToDot(originPt, p.targetPt, p.distMeters, p.statusMode)); }
       if (rebuildCards) {
         const fill = (w, c, list) => { document.getElementById(w).classList.toggle("empty", !list.length); document.getElementById(c).innerHTML = list.map(({ r, clockText, subText }) => `<div class="node-card"><b>${r.routeName || r.name}</b> · ${clockText} · ${subText}</div>`).join(""); };
-        fill("colWrapApproaching", "colApproaching", cardItems.filter(x => x.st === "approaching"));
-        fill("colWrapScheduled", "colScheduled", cardItems.filter(x => x.st === "scheduled"));
-        fill("colWrapFinished", "colFinished", cardItems.filter(x => x.st === "finished"));
+        fill("colWrapApproaching", "colApproaching", cardItems.filter(x => x.st === "approaching")); fill("colWrapScheduled", "colScheduled", cardItems.filter(x => x.st === "scheduled")); fill("colWrapFinished", "colFinished", cardItems.filter(x => x.st === "finished"));
       }
     }
 
@@ -1227,39 +1283,25 @@
       rtdb.ref(".info/serverTimeOffset").on("value", (s) => { serverTimeOffsetMs = Number(s.val() || 0); });
       rtdb.ref("live").on("value", (snap) => {
         const liveMap = snap.val() || {}, now = nowServerMs();
-        if (liveMap._vendor_vis) {
-          vendorVanVisible = liveMap._vendor_vis.vanVisible !== false;
-          routeLineVisible = liveMap._vendor_vis.routeVisible !== false;
-          if (liveMap._vendor_vis.modeVisible) Object.assign(modeVisible, liveMap._vendor_vis.modeVisible);
-        }
+        if (liveMap._vendor_vis) { vendorVanVisible = liveMap._vendor_vis.vanVisible !== false; routeLineVisible = liveMap._vendor_vis.routeVisible !== false; if (liveMap._vendor_vis.modeVisible) Object.assign(modeVisible, liveMap._vendor_vis.modeVisible); }
         const idle = liveMap._vendor_idle;
         if (idle && idle.paused !== true && Number.isFinite(Number(idle.lat)) && (now - Number(idle.ts || 0)) <= IDLE_GPS_MAX_AGE_MS) {
           const knownRoute = (activeRouteId && state.routes.find(x => x.id === activeRouteId)) || state.routes[0] || null;
           const knownName = (idle.routeName || idle.bakery || knownRoute?.routeName || knownRoute?.bakery || "").trim();
           vendorIdlePresence = { id: "_vendor_idle", routeName: knownName, bakery: idle.bakery || knownRoute?.bakery || "", name: knownName, statusMode: "idle", liveMode: "gps", liveLat: Number(idle.lat), liveLng: Number(idle.lng), gpsHeading: Number(idle.heading) || 0, liveHeartbeatAt: Number(idle.ts || now), online: true, coords: [], _isIdlePresence: true };
         } else vendorIdlePresence = null;
-
         Object.keys(liveMap).forEach(k => {
           if (k.startsWith("_")) return;
-          const r = state.routes.find(x => x.id === k);
-          const item = liveMap[k];
+          const r = state.routes.find(x => x.id === k), item = liveMap[k];
           if (r && item && Number.isFinite(Number(item.lat))) {
-            const ts = Number(item.ts || 0);
-            r.liveLat = Number(item.lat); r.liveLng = Number(item.lng);
-            r.gpsHeading = Number(item.heading) || 0;
-            r.statusMode = item.statusMode || r.statusMode;
-            r.tripStarted = item.tripStarted === true;
-            r.paused = item.paused === true;
-            r.online = item.online !== false;
-            r.liveMode = "gps";
-            r.vis = item.vis || r.vis;
-            r.liveHeartbeatAt = ts > 0 ? ts : 0;
+            const ts = Number(item.ts || 0); r.liveLat = Number(item.lat); r.liveLng = Number(item.lng); r.gpsHeading = Number(item.heading) || 0;
+            r.statusMode = item.statusMode || r.statusMode; r.tripStarted = item.tripStarted === true; r.paused = item.paused === true;
+            r.online = item.online !== false; r.liveMode = "gps"; r.vis = item.vis || r.vis; r.liveHeartbeatAt = ts > 0 ? ts : 0;
           }
         });
         syncSwitchButtons(); syncVendorOverlays(); refreshCustomer(true);
       });
     }
-
     function initFirestoreSync() {
       if (!window.firebase) return;
       try {
@@ -1267,111 +1309,72 @@
         fsDb = firebase.firestore(); fsEnabled = true;
         if (FIREBASE_CONFIG.databaseURL && firebase.database) { rtdb = firebase.database(); rtdbEnabled = true; initRealtimeDatabaseSync(); }
         fsDb.collection("choonpaan_routes").onSnapshot((snap) => {
-          totalDocsCount = snap.size;
-          const byId = new Map(state.routes.map(r => [r.id, r]));
-          state.routes = snap.docs.map(d => {
-            const data = { id: d.id, ...d.data() };
-            const prev = byId.get(d.id);
-            buildMetrics(data);
-            return { ...data, liveLat: prev?.liveLat ?? null, liveLng: prev?.liveLng ?? null, gpsHeading: prev?.gpsHeading ?? 0, liveMode: "gps", liveHeartbeatAt: prev?.liveHeartbeatAt ?? 0, online: prev?.online ?? false };
-          });
+          totalDocsCount = snap.size; const byId = new Map(state.routes.map(r => [r.id, r]));
+          state.routes = snap.docs.map(d => { const data = { id: d.id, ...d.data() }; const prev = byId.get(d.id); buildMetrics(data); return { ...data, liveLat: prev?.liveLat ?? null, liveLng: prev?.liveLng ?? null, gpsHeading: prev?.gpsHeading ?? 0, liveMode: "gps", liveHeartbeatAt: prev?.liveHeartbeatAt ?? 0, online: prev?.online ?? false }; });
           document.getElementById("syncPill").textContent = `Sync: GPS Live (${state.routes.length}/${totalDocsCount})`;
           syncSwitchButtons(); syncVendorOverlays(); refreshCustomer(true);
         });
       } catch {}
     }
-
     async function writeRouteToCloud(r) {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.routes)); } catch {}
       if (!fsEnabled || !fsDb) return;
       const compact = { id: r.id, routeName: r.routeName, bakery: r.bakery, name: r.name, phone: r.phone, slots: r.slots || [], rounds: r.rounds || [], statusMode: r.statusMode, tripStarted: !!r.tripStarted, coordsJson: JSON.stringify(r.coords || []), note: r.note || "", updatedAt: nowServerMs() };
       try { await fsDb.collection("choonpaan_routes").doc(compact.id).set(compact, { merge: true }); } catch {}
     }
-
     async function publishLiveGpsToCloud(routeItem, pt, heading, acc, force, mode = "gps") {
       if (!rtdbEnabled || !rtdb || !vendorVanVisible) return;
-      const now = Date.now();
-      if (!force && now - lastRtdbPublishMs < 1500) return;
-      lastRtdbPublishMs = now;
-      const ts = nowServerMs();
-      const idleRef = rtdb.ref("live/_vendor_idle");
-      idleRef.onDisconnect().remove().catch(() => {});
+      const now = Date.now(); if (!force && now - lastRtdbPublishMs < 1500) return; lastRtdbPublishMs = now;
+      const ts = nowServerMs(), idleRef = rtdb.ref("live/_vendor_idle"); idleRef.onDisconnect().remove().catch(() => {});
       const fallbackRoute = routeItem || (activeRouteId && state.routes.find(x => x.id === activeRouteId)) || state.routes[0] || null;
       await idleRef.set({ mode, lat: pt[0], lng: pt[1], heading, accuracy: acc || 10, routeName: fallbackRoute?.routeName || "", bakery: fallbackRoute?.bakery || "", statusMode: routeItem?.statusMode || "idle", paused: false, ts }).catch(() => {});
       if (!routeItem) return;
-      const routeRef = rtdb.ref(`live/${routeItem.id}`);
-      routeRef.child("online").onDisconnect().set(false).catch(() => {});
+      const routeRef = rtdb.ref(`live/${routeItem.id}`); routeRef.child("online").onDisconnect().set(false).catch(() => {});
       await routeRef.set({ mode, lat: pt[0], lng: pt[1], heading, accuracy: acc || 5, statusMode: routeItem.statusMode, tripStarted: routeItem.tripStarted === true, paused: false, online: true, vis: { vanVisible: vendorVanVisible, routeVisible: routeLineVisible, modeVisible }, ts }).catch(() => {});
     }
-
     function startAutoGps() {
-      attachCompassListeners();
-      if (autoRecording || !navigator.geolocation) return;
-      autoRecording = true;
+      attachCompassListeners(); if (autoRecording || !navigator.geolocation) return; autoRecording = true;
       gpsWatchId = navigator.geolocation.watchPosition(pos => {
-        const pt = [pos.coords.latitude, pos.coords.longitude];
-        const moved = distM(state.me, pt);
-        gpsSpeedMps = Number.isFinite(pos.coords.speed) ? pos.coords.speed : (moved / 2);
-        state.me = pt;
-        if (Number.isFinite(pos.coords.heading) && gpsSpeedMps > 1.2 && moved >= 1.5) {
-          currentHeadingDeg = pos.coords.heading;
-          smoothedHeadingDeg = pos.coords.heading;
-        }
-        if (isRecordingRoute) {
-          const last = recordedCoords[recordedCoords.length - 1];
-          if (!last || distM(last, pt) >= 6) {
-            recordedCoords.push([...pt]);
-            recLine.setLatLngs(recordedCoords);
-          }
-        }
+        const pt = [pos.coords.latitude, pos.coords.longitude], moved = distM(state.me, pt);
+        gpsSpeedMps = Number.isFinite(pos.coords.speed) ? pos.coords.speed : (moved / 2); state.me = pt;
+        if (Number.isFinite(pos.coords.heading) && gpsSpeedMps > 1.2 && moved >= 1.5) { currentHeadingDeg = pos.coords.heading; smoothedHeadingDeg = pos.coords.heading; }
+        if (isRecordingRoute) { const last = recordedCoords[recordedCoords.length - 1]; if (!last || distM(last, pt) >= 6) { recordedCoords.push([...pt]); recLine.setLatLngs(recordedCoords); } }
         saveVendorLastState();
         const activeR = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
         publishLiveGpsToCloud(activeR, pt, currentHeadingDeg, pos.coords.accuracy || 10, false, "gps");
         syncVendorOverlays();
-        map.panTo(pt);
+        if (!isManualDrawing) map.panTo(pt);
       }, () => {}, { enableHighAccuracy: true, maximumAge: 1000 });
     }
-
     function setRole(role) {
       state.role = role; document.getElementById("menuDrawer").classList.add("hidden");
-      document.getElementById("tabCustomer").classList.toggle("active-tab", role === "customer");
-      document.getElementById("tabVendor").classList.toggle("active-tab", role === "vendor");
-      saveVendorLastState();
-      applyRoleVisibility();
-      if (role === "vendor") {
-        const activeR = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
-        publishLiveGpsToCloud(activeR, state.me, currentHeadingDeg, 10, true, "gps");
-      } else refreshCustomer(true);
+      document.getElementById("tabCustomer").classList.toggle("active-tab", role === "customer"); document.getElementById("tabVendor").classList.toggle("active-tab", role === "vendor");
+      saveVendorLastState(); applyRoleVisibility();
+      if (role === "vendor") { const activeR = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null; publishLiveGpsToCloud(activeR, state.me, currentHeadingDeg, 10, true, "gps"); }
+      else refreshCustomer(true);
     }
     function applyRoleVisibility() {
       const isV = state.role === "vendor";
-      document.getElementById("customerHudGroup").style.display = isV ? "none" : "flex";
-      document.getElementById("vendorHudGroup").style.display = isV ? "flex" : "none";
-      document.getElementById("vendorDock").classList.toggle("hidden", !isV || isRecordingRoute);
-      document.getElementById("bottomDock").classList.toggle("hidden", isV);
-      document.getElementById("gmapsFab").classList.toggle("hidden", isV);
+      document.getElementById("customerHudGroup").style.display = isV ? "none" : "flex"; document.getElementById("vendorHudGroup").style.display = isV ? "flex" : "none";
+      document.getElementById("vendorDock").classList.toggle("hidden", !isV || isRecordingRoute || isManualDrawing);
+      document.getElementById("bottomDock").classList.toggle("hidden", isV || isManualDrawing); document.getElementById("gmapsFab").classList.toggle("hidden", isV || isManualDrawing);
       syncSwitchButtons();
       if (isV) {
         if (meMarker) map.removeLayer(meMarker);
-        vanMarkersMap.forEach(m => map.removeLayer(m)); vanMarkersMap.clear();
-        tetherLinesMap.forEach(l => map.removeLayer(l)); tetherLinesMap.clear();
-        bellLinkLinesMap.forEach(l => map.removeLayer(l)); bellLinkLinesMap.clear();
-        clusterMarkersMap.forEach(m => map.removeLayer(m)); clusterMarkersMap.clear();
-        clearPlanePaths();
-        map.removeLayer(rangeCircle);
+        vanMarkersMap.forEach(m => map.removeLayer(m)); vanMarkersMap.clear(); tetherLinesMap.forEach(l => map.removeLayer(l)); tetherLinesMap.clear();
+        bellLinkLinesMap.forEach(l => map.removeLayer(l)); bellLinkLinesMap.clear(); clusterMarkersMap.forEach(m => map.removeLayer(m)); clusterMarkersMap.clear();
+        clearPlanePaths(); map.removeLayer(rangeCircle);
       } else {
         if (gpsWaveMarker) { map.removeLayer(gpsWaveMarker); gpsWaveMarker = null; gpsWaveSig = ""; }
         if (scheduleBadgeMarker) { map.removeLayer(scheduleBadgeMarker); scheduleBadgeMarker = null; }
-        syncCustomerPinMarkers(idleBellModeActive);
-        rangeCircle.addTo(map);
+        syncCustomerPinMarkers(idleBellModeActive); rangeCircle.addTo(map);
       }
       syncVendorOverlays();
     }
-
     function openWelcomeScreen() { document.getElementById("menuDrawer").classList.add("hidden"); document.getElementById("welcomeScreen").classList.remove("hidden"); }
     function enterFromWelcome(role) { requestCompassPermission(); ensureAudioCtx(); document.getElementById("welcomeScreen").classList.add("hidden"); setRole(role); }
     function toggleMenuDrawer() { document.getElementById("menuDrawer").classList.toggle("hidden"); }
-    function closeModals() { ["routePickerModal","multiRoundsModal","recordPromptModal","bellToneModal"].forEach(id => document.getElementById(id).classList.add("hidden")); }
+    function closeModals() { ["routePickerModal","multiRoundsModal","recordPromptModal","bellToneModal","manualPromptModal"].forEach(id => document.getElementById(id).classList.add("hidden")); }
     function forcePullCloudNow() { document.getElementById("menuDrawer").classList.add("hidden"); refreshCustomer(true); }
     async function clearSavedRoutes() { document.getElementById("menuDrawer").classList.add("hidden"); state.routes = []; activeRouteId = null; localStorage.removeItem(STORAGE_KEY); refreshCustomer(true); }
     function stepRange(d) { state.rangeIdx = Math.max(0, Math.min(RANGE_STEPS.length - 1, state.rangeIdx + d)); document.getElementById("rangeLabel").textContent = `${(RANGE_STEPS[state.rangeIdx] / 1000).toFixed(1)} km`; refreshCustomer(true); }
@@ -1380,8 +1383,7 @@
     function cycleCustomerViewMode() { customerViewMode = "gps"; showUiToast("📡 GPS Mode Active"); refreshCustomer(true); }
 
     function initMap() {
-      loadAlarmsStorage();
-      restoreVendorLastState();
+      loadAlarmsStorage(); restoreVendorLastState();
       map = L.map("map", { zoomControl: false, attributionControl: false }).setView(state.me, 15);
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19 }).addTo(map);
       routeLine = L.polyline([], { color: "#16a34a", weight: 5, opacity: 0.9 });
@@ -1389,27 +1391,15 @@
       meMarker = L.marker(state.me, { interactive: false, icon: L.divIcon({ className: "", html: `<div class="me-wrap"><div class="me-core"></div></div>`, iconSize:[22,22], iconAnchor:[11,11] }) }).addTo(map);
       pinMarker = L.marker(state.pin, { interactive: true, icon: L.divIcon({ className: "", html: `<div class="pin-wrap"><div class="pin-core"></div></div>`, iconSize:[24,24], iconAnchor:[12,12] }) });
       rangeCircle = L.circle(getOriginPt(), { radius: RANGE_STEPS[state.rangeIdx], color: "#0f172a", weight: 1.4, dashArray: "6,8", fillOpacity: 0.04 }).addTo(map);
-
       map.on("click", (e) => {
         document.getElementById("menuDrawer").classList.add("hidden");
-        if (state.role !== "vendor") {
-          state.pin = [e.latlng.lat, e.latlng.lng];
-          state.hasPin = true;
-          pinMarker.setLatLng(state.pin).addTo(map);
-          rangeCircle.setLatLng(state.pin);
-          refreshCustomer(true);
-        }
+        if (state.role !== "vendor" && !isManualDrawing) { state.pin = [e.latlng.lat, e.latlng.lng]; state.hasPin = true; pinMarker.setLatLng(state.pin).addTo(map); rangeCircle.setLatLng(state.pin); refreshCustomer(true); }
       });
       map.on("zoomend", () => refreshCustomer(false));
       attachCompassListeners();
       try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) { state.routes = JSON.parse(raw); state.routes.forEach(buildMetrics); } } catch {}
-      initFirestoreSync();
-      startAutoGps();
-      applyRoleVisibility();
-      runDetectorLoop();
-      setInterval(() => {
-        if (state.running && state.role === "customer") refreshCustomer(false);
-      }, 1000);
+      initFirestoreSync(); startAutoGps(); applyRoleVisibility(); runDetectorLoop();
+      setInterval(() => { if (state.running && state.role === "customer") refreshCustomer(false); }, 1000);
     }
     initMap();
   </script>
