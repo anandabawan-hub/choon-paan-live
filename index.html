@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.19 Idle Name Clean</title>
+  <title>ChoonPaan Radar — v4.20 Idle Bell Alarm</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -258,7 +258,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.19-idle-name-clean</span>
+      <span class="welcome-ver">v4.20-idle-bell-alarm</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -483,9 +483,9 @@
     }
 
     function toggleAlarmDirect(key, lat, lng) {
-      if (state.alarms[key]?.enabled) { delete state.alarms[key]; showUiToast("🔕 Alarm OFF"); }
-      else { state.alarms[key] = { enabled: true, meters: DEFAULT_ALARM_METERS, lat, lng }; showUiToast(`🔔 Alarm ON (${DEFAULT_ALARM_METERS}m)`); }
-      refreshCustomer(true);
+      if (state.alarms[key]?.enabled) delete state.alarms[key];
+      else state.alarms[key] = { enabled: true, meters: DEFAULT_ALARM_METERS, lat, lng };
+      refreshCustomer(false);
     }
     function checkAlarmTriggers(key, vanPos, targetPt, nowMs) {
       const al = state.alarms[key];
@@ -503,8 +503,10 @@
         const armed = !!state.alarms.idle?.enabled;
         let infoText = "";
         if (vendorIdlePresence && Number.isFinite(Number(vendorIdlePresence.liveLat))) {
-          const d = distM(anchorPt, [vendorIdlePresence.liveLat, vendorIdlePresence.liveLng]);
+          const vanPos = [Number(vendorIdlePresence.liveLat), Number(vendorIdlePresence.liveLng)];
+          const d = distM(anchorPt, vanPos);
           infoText = `${fmtDist(d)} · ${fmtMins(d)}`;
+          checkAlarmTriggers("idle", vanPos, anchorPt, nowServerMs());
         }
         const html = `<div class="bell-cluster-wrap" style="--st-color:#16a34a"><div class="bell-btn standby-green ${armed ? "alarm-armed" : ""}" onclick="event.stopPropagation();toggleAlarmDirect('idle',${anchorPt[0]},${anchorPt[1]})">🔔</div>${infoText ? `<div class="bell-info-plain">${infoText}</div>` : ""}</div>`;
         pinMarker.setLatLng(anchorPt);
