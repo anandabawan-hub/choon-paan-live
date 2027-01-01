@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.18 Van Timetable Labels</title>
+  <title>ChoonPaan Radar — v4.19 Idle Name Clean</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -258,7 +258,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.18-van-timetable-labels</span>
+      <span class="welcome-ver">v4.19-idle-name-clean</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -520,9 +520,9 @@
     }
 
     function getCustomerVanLabelHtml(r, st) {
-      const name = (r.routeName || r.bakery || r.name || "වාහනය").trim();
+      const name = (r.routeName || r.bakery || "").trim();
       const statusTag = st === "finished" ? "හෙට" : (st === "scheduled" ? "අද" : "LIVE");
-      const headHtml = `<div class="van-head-row">${name}<span class="van-status-tag">${statusTag}</span></div>`;
+      const headHtml = `<div class="van-head-row">${name ? `${name}<span class="van-status-tag">${statusTag}</span>` : `<span class="van-status-tag" style="margin-left:0">${statusTag}</span>`}</div>`;
       if (st === "idle") return headHtml;
 
       let times = [];
@@ -1014,7 +1014,9 @@
         }
         const idle = liveMap._vendor_idle;
         if (idle && idle.paused !== true && Number.isFinite(Number(idle.lat)) && (now - Number(idle.ts || 0)) <= IDLE_GPS_MAX_AGE_MS) {
-          vendorIdlePresence = { id: "_vendor_idle", routeName: "වෙළෙන්දා", bakery: "ONLINE", name: "Live Standby", statusMode: "idle", liveMode: "gps", liveLat: Number(idle.lat), liveLng: Number(idle.lng), gpsHeading: Number(idle.heading) || 0, liveHeartbeatAt: Number(idle.ts || now), online: true, coords: [], _isIdlePresence: true };
+          const knownRoute = (activeRouteId && state.routes.find(x => x.id === activeRouteId)) || state.routes[0] || null;
+          const knownName = (idle.routeName || idle.bakery || knownRoute?.routeName || knownRoute?.bakery || "").trim();
+          vendorIdlePresence = { id: "_vendor_idle", routeName: knownName, bakery: idle.bakery || knownRoute?.bakery || "", name: knownName, statusMode: "idle", liveMode: "gps", liveLat: Number(idle.lat), liveLng: Number(idle.lng), gpsHeading: Number(idle.heading) || 0, liveHeartbeatAt: Number(idle.ts || now), online: true, coords: [], _isIdlePresence: true };
         } else vendorIdlePresence = null;
 
         Object.keys(liveMap).forEach(k => {
@@ -1074,7 +1076,8 @@
       const ts = nowServerMs();
       const idleRef = rtdb.ref("live/_vendor_idle");
       idleRef.onDisconnect().remove().catch(() => {});
-      await idleRef.set({ mode, lat: pt[0], lng: pt[1], heading, accuracy: acc || 10, statusMode: routeItem?.statusMode || "idle", paused: false, ts }).catch(() => {});
+      const fallbackRoute = routeItem || (activeRouteId && state.routes.find(x => x.id === activeRouteId)) || state.routes[0] || null;
+      await idleRef.set({ mode, lat: pt[0], lng: pt[1], heading, accuracy: acc || 10, routeName: fallbackRoute?.routeName || "", bakery: fallbackRoute?.bakery || "", statusMode: routeItem?.statusMode || "idle", paused: false, ts }).catch(() => {});
       if (!routeItem) return;
       const routeRef = rtdb.ref(`live/${routeItem.id}`);
       routeRef.child("online").onDisconnect().set(false).catch(() => {});
