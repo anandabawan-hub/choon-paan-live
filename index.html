@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.12 Bell Set Alarm & ETA</title>
+  <title>ChoonPaan Radar — v4.13 Bell Clean Times</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -157,20 +157,12 @@
       display: grid; place-items: center; font-size: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.28);
       transition: transform 0.18s ease-out;
     }
-    .van-side-box {
-      position: absolute; left: 23px; top: -18px;
-      background: rgba(15, 23, 42, 0.92); color: #fff;
-      border: 1.5px solid var(--st-color, #cbd5e1); border-radius: 10px;
-      padding: 3px 7px; font-size: 9.5px; font-weight: 800; line-height: 1.25;
-      white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    .van-times-plain {
+      position: absolute; left: 22px; top: -14px;
+      font-size: 10px; font-weight: 900; line-height: 1.3;
+      color: var(--st-color, #16a34a); white-space: nowrap; pointer-events: none;
+      text-shadow: -1.5px 0 0 #fff, 1.5px 0 0 #fff, 0 -1.5px 0 #fff, 0 1.5px 0 #fff;
     }
-    .van-side-head { display: flex; align-items: center; gap: 4px; font-weight: 900; }
-    .van-mode-pill {
-      padding: 0 5px; border-radius: 999px; font-size: 8.5px; font-weight: 900;
-      background: var(--st-color, #16a34a); color: #fff;
-    }
-    .van-start-line { margin-top: 2px; color: #86efac; font-size: 8.8px; font-weight: 800; }
-    .van-times-list { margin-top: 2px; color: #fde047; font-size: 9px; font-weight: 800; }
 
     .schedule-rounds-badge {
       position: absolute; left: 23px; top: -20px;
@@ -179,37 +171,35 @@
     }
     .schedule-rounds-badge .sr-head { color: #fde047; font-weight: 900; }
 
-    /* Bell Cluster + Right Set-Alarm Button + Count & ETA Badge */
-    .bell-cluster-wrap { position: relative; width: 0; height: 0; display: flex; align-items: center; }
+    /* Original Bell + Set Alarm button + Plain colored times underneath */
+    .bell-cluster-wrap { position: relative; width: 0; height: 0; }
     .bell-btn {
-      position: relative; width: 30px; height: 30px; border-radius: 50%;
+      position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%;
       border: 2px solid #fff; color: #fff; display: grid; place-items: center; font-size: 13px;
-      box-shadow: 0 4px 10px rgba(0,0,0,0.28); cursor: pointer;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.25); cursor: pointer;
     }
     .bell-btn.live-red { background: #ef4444; }
     .bell-btn.scheduled-blue { background: #2563eb; }
     .bell-btn.finished-grey { background: #64748b; }
     .bell-btn.standby-green { background: #16a34a; }
-    .bell-btn.alarm-armed::after {
-      content: ""; position: absolute; inset: -5px; border-radius: 50%;
-      border: 2px solid #fde047; animation: gpsWave 1.9s infinite ease-out;
-    }
-    .bell-right-stack {
-      margin-left: 5px; display: flex; flex-direction: column; gap: 2px;
-      background: rgba(15,23,42,0.92); border: 1.5px solid var(--st-color, #16a34a);
-      border-radius: 9px; padding: 3px 6px; color: #fff; white-space: nowrap;
-      box-shadow: 0 3px 10px rgba(0,0,0,0.25);
-    }
-    .bell-top-row { display: flex; align-items: center; gap: 4px; font-size: 9.5px; font-weight: 900; }
-    .bell-count-pill {
-      padding: 0 5px; border-radius: 999px; font-size: 8.5px; font-weight: 900;
-      background: var(--st-color, #16a34a); color: #fff;
+    .bell-count-dot {
+      position: absolute; right: -4px; top: -4px; min-width: 15px; height: 15px; padding: 0 3px;
+      border-radius: 999px; background: #0f172a; color: #fff; border: 1.5px solid #fff;
+      font-size: 9px; font-weight: 900; display: grid; place-items: center;
     }
     .bell-set-btn {
-      border: 0; border-radius: 6px; padding: 1px 5px; font-size: 8.5px; font-weight: 900;
-      background: #f59e0b; color: #0f172a; cursor: pointer;
+      position: absolute; left: 18px; top: -11px;
+      border: 1.5px solid #fff; border-radius: 999px; padding: 2px 7px;
+      font-size: 9.5px; font-weight: 900; white-space: nowrap;
+      background: var(--st-color, #16a34a); color: #fff; cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.25);
     }
-    .bell-eta-line { font-size: 8.8px; font-weight: 800; color: #fde047; line-height: 1.15; }
+    .bell-times-plain {
+      position: absolute; left: -14px; top: 18px;
+      font-size: 10px; font-weight: 900; line-height: 1.3;
+      color: var(--st-color, #16a34a); white-space: nowrap; pointer-events: none;
+      text-shadow: -1.5px 0 0 #fff, 1.5px 0 0 #fff, 0 -1.5px 0 #fff, 0 1.5px 0 #fff;
+    }
 
     .flow-dash { stroke-dasharray: 8, 8; animation: flowMove 0.9s linear infinite; }
     @keyframes flowMove { to { stroke-dashoffset: -16; } }
@@ -265,7 +255,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.12-bell-set-alarm-hud</span>
+      <span class="welcome-ver">v4.13-bell-clean-times</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -393,7 +383,7 @@
   </div>
   <div class="modal hidden" id="alarmModal">
     <div class="modal-card">
-      <strong id="alTitle">🔔 සීනුව Alarm</strong>
+      <strong id="alTitle">🔔 Set Alarm</strong>
       <div id="alCoordsLabel" style="font-size:12px;color:#475569"></div>
       <select id="alMetersSelect">
         <option value="100">100 m</option>
@@ -453,6 +443,11 @@
       const hr = Number.isFinite(h) ? h : 8, mn = Number.isFinite(m) ? m : 0;
       return `${String(hr % 12 || 12).padStart(2, "0")}:${String(mn).padStart(2, "0")} ${hr >= 12 ? "PM" : "AM"}`;
     }
+    function fmtClockFromNow(addSeconds, nowMs = nowServerMs()) {
+      const d = new Date(nowMs + Math.max(0, addSeconds) * 1000);
+      const h = d.getHours(), m = d.getMinutes();
+      return `${String(h % 12 || 12).padStart(2, "0")}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+    }
     function distM(a, b) { const R = 6371000, r = x => x*Math.PI/180, dLat = r(b[0]-a[0]), dLng = r(b[1]-a[1]), h = Math.sin(dLat/2)**2 + Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dLng/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
     function fmtDist(m) { return m >= 1000 ? `${(m/1000).toFixed(1)} km` : `${Math.round(m)} m`; }
     function fmtClock(sec, sign = "") { const s = Math.max(0, Math.round(sec)); return `${sign}${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`; }
@@ -487,15 +482,18 @@
     }
     function showUiToast(text) { const el = document.getElementById("uiToast"); el.textContent = text; el.classList.remove("hidden"); clearTimeout(uiToastTimer); uiToastTimer = setTimeout(() => el.classList.add("hidden"), 2600); }
 
+    function formatPlainTimesList(times) {
+      return times.slice(0, 3).map((t, i) => `${i + 1}. ${t}`).join("<br>");
+    }
+
     function syncCustomerPinMarkers(isIdleGreenOnly) {
       idleBellModeActive = !!isIdleGreenOnly;
       if (idleBellModeActive) {
         if (meMarker) map.removeLayer(meMarker);
         const anchorPt = state.hasPin ? state.pin : state.me;
         const al = state.alarms.idle;
-        const cls = `bell-btn standby-green ${al?.enabled ? "alarm-armed" : ""}`;
-        const etaText = al?.enabled ? `🔔 ${al.meters}m` : "Set Alarm";
-        const html = `<div class="bell-cluster-wrap" style="--st-color:#16a34a"><div class="${cls}" onclick="event.stopPropagation();openClusterModal(-1)">🔔</div><div class="bell-right-stack"><div class="bell-top-row"><span class="bell-count-pill">1</span><button type="button" class="bell-set-btn" onclick="event.stopPropagation();openAlarmForKey('idle','කොළ වාහනය',${anchorPt[0]},${anchorPt[1]})">Set</button></div><div class="bell-eta-line">${etaText}</div></div></div>`;
+        const timesHtml = al?.enabled ? `1. ${al.meters}m` : "";
+        const html = `<div class="bell-cluster-wrap" style="--st-color:#16a34a"><div class="bell-btn standby-green" onclick="event.stopPropagation();openClusterModal(-1)">🔔<span class="bell-count-dot">1</span></div><button type="button" class="bell-set-btn" onclick="event.stopPropagation();openAlarmForKey('idle','කොළ වාහනය',${anchorPt[0]},${anchorPt[1]})">Set Alarm</button>${timesHtml ? `<div class="bell-times-plain">${timesHtml}</div>` : ""}</div>`;
         pinMarker.setLatLng(anchorPt);
         pinMarker.setIcon(L.divIcon({ className: "cluster-marker-host", html, iconSize: [0, 0], iconAnchor: [0, 0] }));
         if (!map.hasLayer(pinMarker)) pinMarker.addTo(map);
@@ -511,7 +509,7 @@
     function openAlarmForKey(key, label, lat, lng) {
       editingAlarmKey = key;
       const cur = state.alarms[key];
-      document.getElementById("alTitle").textContent = `🔔 Alarm — ${label}`;
+      document.getElementById("alTitle").textContent = `🔔 Set Alarm — ${label}`;
       document.getElementById("alCoordsLabel").textContent = `ලක්ෂය: ${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}`;
       document.getElementById("alMetersSelect").value = String(cur?.meters || 250);
       document.getElementById("alarmModal").classList.remove("hidden");
@@ -521,12 +519,7 @@
       const meters = Number(document.getElementById("alMetersSelect").value || 250);
       const anchorPt = state.hasPin ? [...state.pin] : [...state.me];
       const prev = state.alarms[editingAlarmKey] || {};
-      state.alarms[editingAlarmKey] = {
-        enabled: true,
-        meters,
-        lat: prev.lat ?? anchorPt[0],
-        lng: prev.lng ?? anchorPt[1]
-      };
+      state.alarms[editingAlarmKey] = { enabled: true, meters, lat: prev.lat ?? anchorPt[0], lng: prev.lng ?? anchorPt[1] };
       document.getElementById("alarmModal").classList.add("hidden");
       showUiToast(`🔔 ${meters}m Alarm Save වුණා`);
       refreshCustomer(true);
@@ -650,12 +643,11 @@
       }
       return "idle";
     }
-    function getStatusBadgeText(st) { return st === "approaching" ? "LIVE" : (st === "scheduled" ? "අද" : (st === "finished" ? "හෙට" : "ONLINE")); }
 
-    function formatVehicleStartLabel(r, st) {
-      if (st === "idle") return "Start: දැන් (Online)";
-      if (Array.isArray(r.rounds) && r.rounds.length) return `Start: ${fmtAmPmFrom24(r.rounds[0].time)}`;
-      return st === "approaching" ? "Start: LIVE" : "Start: Timetable";
+    function getVehicleStartTimes(r, st) {
+      if (st === "idle") return ["දැන්"];
+      if (Array.isArray(r.rounds) && r.rounds.length) return r.rounds.map(rd => fmtAmPmFrom24(rd.time));
+      return st === "approaching" ? ["LIVE"] : [];
     }
 
     function syncCustomerModeButton() {
@@ -942,12 +934,9 @@
 
         const deg = Number(r.gpsHeading) || 0;
         const showWaves = st !== "finished";
-        const startLabel = formatVehicleStartLabel(r, st);
-        const timesHtml = Array.isArray(r.rounds) && r.rounds.length
-          ? `<div class="van-times-list">${r.rounds.map((rd, i) => `${i + 1}. ${fmtAmPmFrom24(rd.time)}`).join("<br>")}</div>`
-          : "";
-        const iconHtml = `<div class="van-anchor ${showWaves ? "" : "no-waves"}" style="--st-color:${color}"><div class="van-rings"><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div></div><div class="van-rot" style="transform:rotate(${deg}deg)"><div class="van-nose"></div><div class="van-core" style="transform:rotate(${-deg}deg)">🚐</div></div><div class="van-side-box"><div class="van-side-head"><span>${r.routeName || r.name}</span><span class="van-mode-pill">${getStatusBadgeText(st)}</span></div><div class="van-start-line">${startLabel}</div>${timesHtml}</div></div>`;
-        const sig = `${st}|${Math.round(deg/4)*4}|${startLabel}|${timesHtml}`;
+        const vanTimesHtml = formatPlainTimesList(getVehicleStartTimes(r, st));
+        const iconHtml = `<div class="van-anchor ${showWaves ? "" : "no-waves"}" style="--st-color:${color}"><div class="van-rings"><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div></div><div class="van-rot" style="transform:rotate(${deg}deg)"><div class="van-nose"></div><div class="van-core" style="transform:rotate(${-deg}deg)">🚐</div></div>${vanTimesHtml ? `<div class="van-times-plain">${vanTimesHtml}</div>` : ""}</div>`;
+        const sig = `${st}|${Math.round(deg/4)*4}|${vanTimesHtml}`;
         let vanM = vanMarkersMap.get(r.id);
         if (!vanM) {
           vanM = L.marker(vanPos, { icon: L.divIcon({ className: "van-marker-host", html: iconHtml, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map);
@@ -990,15 +979,18 @@
         const color = getLineColorForStatus(mode);
         const cls = mode === "approaching" ? "live-red" : (mode === "scheduled" ? "scheduled-blue" : (mode === "finished" ? "finished-grey" : "standby-green"));
         const alarmKey = `route_${first.r.id}`;
-        const hasAlarm = !!state.alarms[alarmKey]?.enabled;
         const distToBell = distM(first.vanPos, c.latlng);
-        const etaText = mode === "finished" ? "හෙට" : `${fmtDist(distToBell)} · ${fmtClock(distToBell / 9.7)}`;
+        const etaSec = distToBell / 9.7;
+        const bellTimes = mode === "finished"
+          ? (Array.isArray(first.r.rounds) && first.r.rounds.length ? first.r.rounds.map(rd => fmtAmPmFrom24(rd.time)) : ["හෙට"])
+          : [fmtClockFromNow(etaSec, nowMs), fmtClockFromNow(etaSec + 1800, nowMs), fmtClockFromNow(etaSec + 3600, nowMs)];
+        const bellTimesHtml = formatPlainTimesList(bellTimes);
         const safeLabel = String(first.r.routeName || first.r.bakery || "Route").replace(/'/g, "");
 
         if (first.overlap && first.vanPos) {
           bellLinkLinesMap.set(idx, L.polyline([first.vanPos, c.latlng], { color, weight: 1.8, dashArray: "4,5", opacity: 0.75 }).addTo(map));
         }
-        const html = `<div class="bell-cluster-wrap" style="--st-color:${color}"><div class="bell-btn ${cls} ${hasAlarm ? "alarm-armed" : ""}" onclick="event.stopPropagation();openClusterModal(${idx})">🔔</div><div class="bell-right-stack"><div class="bell-top-row"><span class="bell-count-pill">${c.items.length}</span><button type="button" class="bell-set-btn" onclick="event.stopPropagation();openAlarmForKey('${alarmKey}','${safeLabel}',${c.latlng[0]},${c.latlng[1]})">Set</button></div><div class="bell-eta-line">${etaText}</div></div></div>`;
+        const html = `<div class="bell-cluster-wrap" style="--st-color:${color}"><div class="bell-btn ${cls}" onclick="event.stopPropagation();openClusterModal(${idx})">🔔<span class="bell-count-dot">${c.items.length}</span></div><button type="button" class="bell-set-btn" onclick="event.stopPropagation();openAlarmForKey('${alarmKey}','${safeLabel}',${c.latlng[0]},${c.latlng[1]})">Set Alarm</button><div class="bell-times-plain">${bellTimesHtml}</div></div>`;
         clusterMarkersMap.set(idx, L.marker(c.latlng, { zIndexOffset: 500, icon: L.divIcon({ className: "cluster-marker-host", html, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map));
       });
       clusterRegistry = clusters;
