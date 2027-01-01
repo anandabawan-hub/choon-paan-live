@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.9 Real Presence Only</title>
+  <title>ChoonPaan Radar — v4.10 Real Online Fix</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -189,30 +189,15 @@
     .bell-btn.finished-grey { background: #64748b; }
     .bell-btn.standby-green { background: #16a34a; }
 
-    /* Dashed tether & slim SVG airplane path with white outline (no ball behind distance text) */
     .flow-dash { stroke-dasharray: 8, 8; animation: flowMove 0.9s linear infinite; }
     @keyframes flowMove { to { stroke-dashoffset: -16; } }
 
-    .plane-seg-svg {
-      display: block;
-      overflow: visible;
-      pointer-events: none;
-    }
+    .plane-seg-svg { display: block; overflow: visible; pointer-events: none; }
     .plane-gap-label {
-      font-size: 11px;
-      font-weight: 900;
-      line-height: 1;
-      white-space: nowrap;
+      font-size: 11px; font-weight: 900; line-height: 1; white-space: nowrap;
       transform: translate(-50%, -50%);
-      background: transparent !important;
-      border: 0 !important;
-      box-shadow: none !important;
-      padding: 0 !important;
-      text-shadow:
-        -1px 0 0 #ffffff,
-         1px 0 0 #ffffff,
-         0 -1px 0 #ffffff,
-         0  1px 0 #ffffff;
+      background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important;
+      text-shadow: -1px 0 0 #ffffff, 1px 0 0 #ffffff, 0 -1px 0 #ffffff, 0 1px 0 #ffffff;
       pointer-events: none;
     }
 
@@ -257,7 +242,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.9-real-presence-only</span>
+      <span class="welcome-ver">v4.10-real-online-fix</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -409,8 +394,8 @@
     };
     const STORAGE_KEY = "choonpaan_shared_routes_v7", START_POS = [7.2946, 80.4495];
     const RANGE_STEPS = [0, 500, 1000, 1500, 2000, 3000, 5000, 7500, 10000];
-    const LIVE_HEARTBEAT_MS = 45000;
-    const IDLE_GPS_MAX_AGE_MS = 25000, RELOCATE_RESET_METERS = 50;
+    const LIVE_HEARTBEAT_MS = 60000;
+    const IDLE_GPS_MAX_AGE_MS = 60000, RELOCATE_RESET_METERS = 50;
 
     const STATUS_LINE_COLORS = {
       approaching: "#dc2626",
@@ -419,7 +404,7 @@
       idle: "#16a34a"
     };
 
-    let fsDb = null, rtdb = null, fsEnabled = false, rtdbEnabled = false, totalDocsCount = 0;
+    let fsDb = null, rtdb = null, fsEnabled = false, rtdbEnabled = false, totalDocsCount = 0, serverTimeOffsetMs = 0;
     const state = { role: "customer", me: [...START_POS], pin: [...START_POS], hasPin: false, rangeIdx: 4, running: true, selectedId: null, alarms: {}, routes: [] };
     let customerViewMode = "auto", vendorMode = "simulation", activeRouteId = null, pendingTripMode = "approaching", pendingScheduleRouteId = null;
     let vendorVanVisible = true, routeLineVisible = true;
@@ -431,6 +416,7 @@
     const vanMarkersMap = new Map(), vanIconSigMap = new Map(), tetherLinesMap = new Map(), bellLinkLinesMap = new Map(), routeLinesMap = new Map(), clusterMarkersMap = new Map();
     let vendorIdlePresence = null, lastEndedPos = null, uiToastTimer = null, lastHeadingPublishMs = 0, lastRtdbPublishMs = 0, lastIdleHeartbeatMs = 0;
 
+    function nowServerMs() { return Date.now() + serverTimeOffsetMs; }
     function fmtAmPmFrom24(hhmm) {
       const [h, m] = String(hhmm || "08:00").split(":").map(Number);
       const hr = Number.isFinite(h) ? h : 8, mn = Number.isFinite(m) ? m : 0;
@@ -517,53 +503,20 @@
       const rot = bearingDeg(originPt, dotPt);
       const steps = 9;
       const gap = new Set([4, 5]);
-
       const planeSvg = `
         <svg class="plane-seg-svg" width="18" height="18" viewBox="0 0 24 24"
              style="transform:translate(-50%,-50%) rotate(${rot}deg)">
           <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"
-                fill="${color}"
-                stroke="#ffffff"
-                stroke-width="2.2"
-                stroke-linejoin="round"
-                stroke-linecap="round" />
-        </svg>
-      `;
-
+                fill="${color}" stroke="#ffffff" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" />
+        </svg>`;
       for (let i = 1; i < steps; i++) {
         if (gap.has(i)) continue;
         const t = i / steps;
-        const pt = [
-          originPt[0] + (dotPt[0] - originPt[0]) * t,
-          originPt[1] + (dotPt[1] - originPt[1]) * t
-        ];
-        planePathMarkers.push(
-          L.marker(pt, {
-            interactive: false,
-            zIndexOffset: 420,
-            icon: L.divIcon({
-              className: "plane-host",
-              html: planeSvg,
-              iconSize: [0, 0],
-              iconAnchor: [0, 0]
-            })
-          }).addTo(map)
-        );
+        const pt = [originPt[0] + (dotPt[0] - originPt[0]) * t, originPt[1] + (dotPt[1] - originPt[1]) * t];
+        planePathMarkers.push(L.marker(pt, { interactive: false, zIndexOffset: 420, icon: L.divIcon({ className: "plane-host", html: planeSvg, iconSize: [0, 0], iconAnchor: [0, 0] }) }).addTo(map));
       }
-
       const mid = [(originPt[0] + dotPt[0]) / 2, (originPt[1] + dotPt[1]) / 2];
-      planePathMarkers.push(
-        L.marker(mid, {
-          interactive: false,
-          zIndexOffset: 460,
-          icon: L.divIcon({
-            className: "plane-host",
-            html: `<div class="plane-gap-label" style="color:${color}">${fmtDist(distMeters)}</div>`,
-            iconSize: [0, 0],
-            iconAnchor: [0, 0]
-          })
-        }).addTo(map)
-      );
+      planePathMarkers.push(L.marker(mid, { interactive: false, zIndexOffset: 460, icon: L.divIcon({ className: "plane-host", html: `<div class="plane-gap-label" style="color:${color}">${fmtDist(distMeters)}</div>`, iconSize: [0, 0], iconAnchor: [0, 0] }) }).addTo(map));
     }
 
     function syncTetherDashedLine(routeId, vanPos, nearestPt, originPt, statusMode) {
@@ -593,7 +546,7 @@
       return hb > 0 && (nowMs - hb) <= LIVE_HEARTBEAT_MS;
     }
 
-    function resolveCustomerStatus(r, nowMs = Date.now()) {
+    function resolveCustomerStatus(r, nowMs = nowServerMs()) {
       if (!r || r._isIdlePresence) return "idle";
       if (r.statusMode === "finished") return "finished";
       if (r.statusMode === "scheduled") return "scheduled";
@@ -643,12 +596,16 @@
       if (!vendorVanVisible && rtdbEnabled && rtdb) {
         rtdb.ref("live/_vendor_idle").remove().catch(() => {});
         if (activeRouteId) rtdb.ref(`live/${activeRouteId}/online`).set(false).catch(() => {});
+      } else if (vendorVanVisible) {
+        const activeR = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
+        const nowPos = vendorMode === "gps" ? state.me : (activeR?.coords?.length ? posAtDistance(activeR, simTraveled) : startPos);
+        publishLiveGpsToCloud(activeR, nowPos, currentHeadingDeg, 10, true, vendorMode === "gps" ? "gps" : "simulation");
       }
       syncVendorOverlays();
     }
     async function publishVendorVisibility() {
       if (!rtdbEnabled || !rtdb) return;
-      const payload = { vanVisible: vendorVanVisible, routeVisible: routeLineVisible, modeVisible, ts: Date.now() };
+      const payload = { vanVisible: vendorVanVisible, routeVisible: routeLineVisible, modeVisible, ts: nowServerMs() };
       try { await rtdb.ref("live/_vendor_vis").set(payload); if (activeRouteId) await rtdb.ref(`live/${activeRouteId}/vis`).set(payload); } catch {}
     }
 
@@ -681,7 +638,7 @@
       r.rounds = rows.map((row, i) => ({ label: `${i + 1}`, time: row.querySelector(".rd-time").value || "08:00" }));
       r.slots = r.rounds.map(rd => fmtAmPmFrom24(rd.time));
       r.note = document.getElementById("roundNoteInput").value.trim();
-      r.updatedAt = Date.now();
+      r.updatedAt = nowServerMs();
       document.getElementById("multiRoundsModal").classList.add("hidden");
       await writeRouteToCloud(r); syncVendorOverlays(); refreshCustomer(true); showUiToast("✅ Timetable Save වුණා");
     }
@@ -703,7 +660,7 @@
       startPos = [...basePos];
       r.statusMode = pendingTripMode; r.tripStarted = pendingTripMode === "approaching";
       r.paused = false; r.liveLat = basePos[0]; r.liveLng = basePos[1]; r.liveMode = vendorMode === "gps" ? "gps" : "simulation";
-      r.liveHeartbeatAt = Date.now(); r.updatedAt = Date.now();
+      r.liveHeartbeatAt = nowServerMs(); r.updatedAt = nowServerMs();
       syncSwitchButtons();
       await writeRouteToCloud(r);
       await publishLiveGpsToCloud(r, basePos, currentHeadingDeg, 5, true, r.liveMode);
@@ -718,10 +675,10 @@
       lastEndedPos = endPt; isMoving = false;
       document.getElementById("btnGoPause").textContent = "▶ Go";
       if (r) {
-        r.statusMode = "finished"; r.tripStarted = false; r.paused = false; r.liveLat = endPt[0]; r.liveLng = endPt[1]; r.updatedAt = Date.now();
+        r.statusMode = "finished"; r.tripStarted = false; r.paused = false; r.liveLat = endPt[0]; r.liveLng = endPt[1]; r.updatedAt = nowServerMs();
         if (!r.rounds?.length) r.rounds = [{ label: "1", time: "07:30" }, { label: "2", time: "15:30" }];
         await writeRouteToCloud(r);
-        if (rtdbEnabled && rtdb) await rtdb.ref(`live/${r.id}`).set({ mode: vendorMode === "gps" ? "gps" : "simulation", lat: endPt[0], lng: endPt[1], heading: currentHeadingDeg, statusMode: "finished", tripStarted: false, paused: false, online: false, ts: Date.now() }).catch(() => {});
+        if (rtdbEnabled && rtdb) await rtdb.ref(`live/${r.id}`).set({ mode: vendorMode === "gps" ? "gps" : "simulation", lat: endPt[0], lng: endPt[1], heading: currentHeadingDeg, statusMode: "finished", tripStarted: false, paused: false, online: false, ts: nowServerMs() }).catch(() => {});
       }
       if (rtdbEnabled && rtdb) await rtdb.ref("live/_vendor_idle").remove().catch(() => {});
       vendorIdlePresence = null;
@@ -767,7 +724,7 @@
 
     function syncVendorOverlays() {
       const r = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
-      const st = r ? resolveCustomerStatus(r, Date.now()) : "idle";
+      const st = r ? resolveCustomerStatus(r, nowServerMs()) : "idle";
       const color = r ? getLineColorForStatus(st) : "#16a34a";
       const waves = true;
       const nowPos = vendorMode === "gps" ? state.me : (r?.coords?.length ? posAtDistance(r, simTraveled) : startPos);
@@ -802,13 +759,11 @@
         routeLine.setStyle({ color, weight: 4.5, opacity: st === "finished" ? 0.35 : 0.78, dashArray: vendorMode === "gps" ? "8,8" : null }).addTo(map);
       } else map.removeLayer(routeLine);
 
-      // Keep real-time idle presence alive while Vendor is open & visible
       if (vendorVanVisible && rtdbEnabled && rtdb) {
         const now = Date.now();
-        if (now - lastIdleHeartbeatMs > 8000) {
+        if (now - lastIdleHeartbeatMs > 4000) {
           lastIdleHeartbeatMs = now;
-          const activeR = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
-          publishLiveGpsToCloud(activeR, nowPos, currentHeadingDeg, 10, false, vendorMode === "gps" ? "gps" : "simulation");
+          publishLiveGpsToCloud(r, nowPos, currentHeadingDeg, 10, false, vendorMode === "gps" ? "gps" : "simulation");
         }
       }
     }
@@ -833,9 +788,7 @@
       });
       if (list.length) return list;
 
-      // Strictly real online presence only: no fake fallback when vendor is offline
       if (
-        customerViewMode !== "sim" &&
         vendorIdlePresence &&
         Number.isFinite(Number(vendorIdlePresence.liveLat)) &&
         Number.isFinite(Number(vendorIdlePresence.liveLng)) &&
@@ -848,7 +801,7 @@
 
     function refreshCustomer(rebuildCards = false) {
       if (state.role !== "customer") return;
-      const nowMs = Date.now(), originPt = getOriginPt(), rangeM = RANGE_STEPS[state.rangeIdx];
+      const nowMs = nowServerMs(), originPt = getOriginPt(), rangeM = RANGE_STEPS[state.rangeIdx];
       rangeCircle.setLatLng(originPt); rangeCircle.setRadius(rangeM);
       const routesToShow = getCustomerRoutesToRender(nowMs);
       const activeIds = new Set(routesToShow.map(r => r.id));
@@ -910,8 +863,8 @@
         }
       }
 
-      document.getElementById("gpsStatusPill").textContent = anyGpsLive ? "📡 VENDOR GPS LIVE" : "📍 GPS OFF";
-      document.getElementById("gpsStatusPill").className = `gps-status-pill ${anyGpsLive ? "on" : ""}`;
+      document.getElementById("gpsStatusPill").textContent = anyGpsLive ? "📡 VENDOR GPS LIVE" : (vendorIdlePresence ? "🟢 VENDOR ONLINE" : "📍 GPS OFF");
+      document.getElementById("gpsStatusPill").className = `gps-status-pill ${(anyGpsLive || vendorIdlePresence) ? "on" : ""}`;
       document.getElementById("diagPill").textContent = `DIAG: mode=${customerViewMode} routes=${routesToShow.length} hdg=${Math.round(currentHeadingDeg)}°`;
 
       clusterMarkersMap.forEach(m => map.removeLayer(m)); clusterMarkersMap.clear();
@@ -951,8 +904,11 @@
 
     function initRealtimeDatabaseSync() {
       if (!rtdbEnabled || !rtdb) return;
+      rtdb.ref(".info/serverTimeOffset").on("value", (s) => {
+        serverTimeOffsetMs = Number(s.val() || 0);
+      });
       rtdb.ref("live").on("value", (snap) => {
-        const liveMap = snap.val() || {}, now = Date.now();
+        const liveMap = snap.val() || {}, now = nowServerMs();
         if (liveMap._vendor_vis) {
           vendorVanVisible = liveMap._vendor_vis.vanVisible !== false;
           routeLineVisible = liveMap._vendor_vis.routeVisible !== false;
@@ -1016,7 +972,7 @@
     async function writeRouteToCloud(r) {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.routes)); } catch {}
       if (!fsEnabled || !fsDb) return;
-      const compact = { id: r.id, routeName: r.routeName, bakery: r.bakery, name: r.name, phone: r.phone, slots: r.slots || [], rounds: r.rounds || [], statusMode: r.statusMode, tripStarted: !!r.tripStarted, coordsJson: JSON.stringify(r.coords || []), note: r.note || "", updatedAt: Date.now() };
+      const compact = { id: r.id, routeName: r.routeName, bakery: r.bakery, name: r.name, phone: r.phone, slots: r.slots || [], rounds: r.rounds || [], statusMode: r.statusMode, tripStarted: !!r.tripStarted, coordsJson: JSON.stringify(r.coords || []), note: r.note || "", updatedAt: nowServerMs() };
       try { await fsDb.collection("choonpaan_routes").doc(compact.id).set(compact, { merge: true }); } catch {}
     }
 
@@ -1025,13 +981,14 @@
       const now = Date.now();
       if (!force && now - lastRtdbPublishMs < 1500) return;
       lastRtdbPublishMs = now;
+      const ts = nowServerMs();
       const idleRef = rtdb.ref("live/_vendor_idle");
       idleRef.onDisconnect().remove().catch(() => {});
-      await idleRef.set({ mode, lat: pt[0], lng: pt[1], heading, accuracy: acc || 10, statusMode: routeItem?.statusMode || "idle", paused: false, ts: now }).catch(() => {});
+      await idleRef.set({ mode, lat: pt[0], lng: pt[1], heading, accuracy: acc || 10, statusMode: routeItem?.statusMode || "idle", paused: false, ts }).catch(() => {});
       if (!routeItem) return;
       const routeRef = rtdb.ref(`live/${routeItem.id}`);
       routeRef.child("online").onDisconnect().set(false).catch(() => {});
-      await routeRef.set({ mode, lat: pt[0], lng: pt[1], heading, accuracy: acc || 5, statusMode: routeItem.statusMode, tripStarted: routeItem.tripStarted === true, paused: false, online: true, vis: { vanVisible: vendorVanVisible, routeVisible: routeLineVisible, modeVisible }, ts: now }).catch(() => {});
+      await routeRef.set({ mode, lat: pt[0], lng: pt[1], heading, accuracy: acc || 5, statusMode: routeItem.statusMode, tripStarted: routeItem.tripStarted === true, paused: false, online: true, vis: { vanVisible: vendorVanVisible, routeVisible: routeLineVisible, modeVisible }, ts }).catch(() => {});
     }
 
     function toggleVendorSimGpsMode() {
@@ -1071,7 +1028,11 @@
       document.getElementById("tabCustomer").classList.toggle("active-tab", role === "customer");
       document.getElementById("tabVendor").classList.toggle("active-tab", role === "vendor");
       applyRoleVisibility();
-      if (role === "customer") refreshCustomer(true);
+      if (role === "vendor") {
+        const activeR = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
+        const nowPos = vendorMode === "gps" ? state.me : (activeR?.coords?.length ? posAtDistance(activeR, simTraveled) : startPos);
+        publishLiveGpsToCloud(activeR, nowPos, currentHeadingDeg, 10, true, vendorMode === "gps" ? "gps" : "simulation");
+      } else refreshCustomer(true);
     }
     function applyRoleVisibility() {
       const isV = state.role === "vendor";
@@ -1140,6 +1101,7 @@
           buildMetrics(r);
           simTraveled = 0;
         }
+        publishLiveGpsToCloud(r, startPos, currentHeadingDeg, 10, true, vendorMode === "gps" ? "gps" : "simulation");
         syncVendorOverlays();
       });
       startMarker = L.marker(startPos, { interactive: false, icon: L.divIcon({ className: "flag-host", html: `<div class="flag-pin">🚩 Start</div>`, iconSize:[0,0], iconAnchor:[0,0] }) });
@@ -1164,7 +1126,7 @@
           if (simTraveled >= r.totalDist) { simTraveled = r.totalDist; simDir = -1; }
           if (simTraveled <= 0) { simTraveled = 0; simDir = 1; }
           const pt = posAtDistance(r, simTraveled);
-          r.liveLat = pt[0]; r.liveLng = pt[1]; r.liveMode = "simulation"; r.liveHeartbeatAt = Date.now();
+          r.liveLat = pt[0]; r.liveLng = pt[1]; r.liveMode = "simulation"; r.liveHeartbeatAt = nowServerMs();
           publishLiveGpsToCloud(r, pt, currentHeadingDeg, 10, false, "simulation");
           syncVendorOverlays();
         }
