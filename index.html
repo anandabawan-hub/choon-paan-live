@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.21 Bell 5 Tones</title>
+  <title>ChoonPaan Radar — v4.22 ChoonPaan + Detector</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -251,6 +251,11 @@
       background: #f8fafc; color: #0f172a; font-weight: 800; font-size: 12px; cursor: pointer;
     }
     .tone-btn.selected { border-color: #0f172a; background: #fef08a; }
+    .detector-toggle-btn {
+      padding: 9px 12px; border-radius: 12px; border: 1.5px solid #cbd5e1;
+      background: #f1f5f9; color: #0f172a; font-weight: 900; font-size: 12px; cursor: pointer;
+    }
+    .detector-toggle-btn.active { background: #0f766e; color: #fff; border-color: #14b8a6; }
     .route-pick-item { border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 9px 11px; text-align: left; background: #f8fafc; cursor: pointer; }
     .round-row { display: grid; grid-template-columns: 74px 1fr auto; gap: 6px; align-items: center; }
     .modal-card button.green { background: #16a34a; color: #fff; border: 0; font-weight: 800; }
@@ -265,7 +270,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.21-bell-5tones</span>
+      <span class="welcome-ver">v4.22-choonpaan-detector</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -359,11 +364,14 @@
     <button class="rec-btn cancel" onclick="cancelRecordedRoute()">✕ Cancel</button>
   </div>
 
-  <!-- Bell 5-Tone Picker Modal -->
+  <!-- Bell 5-Tone + Metal Detector Picker Modal -->
   <div class="modal hidden" id="bellToneModal">
     <div class="modal-card">
       <strong id="bellToneTitle">🔔 Alarm Tone තෝරන්න</strong>
       <div class="tone-grid" id="bellToneList"></div>
+      <button type="button" id="detectorToggleBtn" class="detector-toggle-btn" onclick="togglePendingDetectorMode()">
+        📡 Metal Detector (ටීක් ටීක්): OFF
+      </button>
       <label style="font-size:11.5px;font-weight:800">
         දුර (Meters):
         <input id="bellMetersInput" type="number" min="50" max="5000" step="50" value="250" />
@@ -430,8 +438,17 @@
     const RANGE_STEPS = [0, 500, 1000, 1500, 2000, 3000, 5000, 7500, 10000];
     const LIVE_HEARTBEAT_MS = 60000, IDLE_GPS_MAX_AGE_MS = 45000, RELOCATE_RESET_METERS = 50, DEFAULT_ALARM_METERS = 250;
 
+    // Tone 1: චූන් පාන් Music (Für Elise motif)
     const BELL_TONES = [
-      { id: 1, name: "Tone 1 · Bell Ding", freqs: [880, 1320], pattern: [0, 0.16] },
+      {
+        id: 1,
+        name: "Tone 1 · 🍞 චූන් පාන් Music",
+        notes: [
+          [659.25, 0.00, 0.16], [622.25, 0.18, 0.16], [659.25, 0.36, 0.16], [622.25, 0.54, 0.16],
+          [659.25, 0.72, 0.16], [493.88, 0.90, 0.16], [587.33, 1.08, 0.16], [523.25, 1.26, 0.16],
+          [440.00, 1.44, 0.34]
+        ]
+      },
       { id: 2, name: "Tone 2 · Chime Double", freqs: [660, 990, 1320], pattern: [0, 0.14, 0.28] },
       { id: 3, name: "Tone 3 · Alert Pulse", freqs: [523, 784, 523], pattern: [0, 0.15, 0.32] },
       { id: 4, name: "Tone 4 · Soft Flute", freqs: [587, 880], pattern: [0, 0.22] },
@@ -449,7 +466,8 @@
     const state = { role: "customer", me: [...START_POS], pin: [...START_POS], hasPin: false, rangeIdx: 4, running: true, selectedId: null, alarms: {}, routes: [] };
     let customerViewMode = "gps", activeRouteId = null, pendingTripMode = "approaching", pendingScheduleRouteId = null;
     let vendorVanVisible = true, routeLineVisible = true, idleBellModeActive = false;
-    let pendingBellCtx = null, selectedBellToneId = 1, audioCtx = null;
+    let pendingBellCtx = null, selectedBellToneId = 1, pendingDetectorActive = false, audioCtx = null;
+    let detectorTimer = null;
     const modeVisible = { approaching: true, scheduled: true, finished: true };
     let map, meMarker, pinMarker, rangeCircle, gpsWaveMarker, gpsWaveSig = "", scheduleBadgeMarker, routeLine, recLine;
     let isRecordingRoute = false, recordedCoords = [], recDraftMeta = null;
@@ -502,34 +520,121 @@
       } catch {}
     }
 
+    function ensureAudioCtx() {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+
     function playBellTonePreview(toneId) {
       const tone = BELL_TONES.find(t => t.id === toneId) || BELL_TONES[0];
       try {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return;
-        if (!audioCtx) audioCtx = new Ctx();
-        if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-        const now = audioCtx.currentTime;
+        const ctx = ensureAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        if (Array.isArray(tone.notes)) {
+          tone.notes.forEach(([freq, offset, dur]) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(freq, now + offset);
+            gain.gain.setValueAtTime(0.001, now + offset);
+            gain.gain.exponentialRampToValueAtTime(0.2, now + offset + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + dur);
+            osc.connect(gain); gain.connect(ctx.destination);
+            osc.start(now + offset); osc.stop(now + offset + dur + 0.02);
+          });
+          return;
+        }
         tone.pattern.forEach((offset, idx) => {
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
           osc.type = idx % 2 === 0 ? "triangle" : "sine";
           osc.frequency.setValueAtTime(tone.freqs[idx % tone.freqs.length], now + offset);
           gain.gain.setValueAtTime(0.001, now + offset);
           gain.gain.exponentialRampToValueAtTime(0.18, now + offset + 0.02);
           gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.14);
-          osc.connect(gain); gain.connect(audioCtx.destination);
+          osc.connect(gain); gain.connect(ctx.destination);
           osc.start(now + offset); osc.stop(now + offset + 0.15);
         });
       } catch {}
+    }
+
+    function playDetectorBeep(distMeters) {
+      try {
+        const ctx = ensureAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const norm = Math.max(0, Math.min(1, distMeters / 1500));
+        const freq = 1400 - (norm * 680); // Closer = higher pitch
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(now); osc.stop(now + 0.09);
+      } catch {}
+    }
+
+    function getNearestDetectorDistanceM() {
+      if (state.role !== "customer") return null;
+      const originPt = getOriginPt();
+      let best = Infinity;
+      Object.entries(state.alarms).forEach(([key, al]) => {
+        if (!al || !al.enabled || !al.detector) return;
+        if (key === "idle" && vendorIdlePresence && Number.isFinite(Number(vendorIdlePresence.liveLat))) {
+          const d = distM(originPt, [Number(vendorIdlePresence.liveLat), Number(vendorIdlePresence.liveLng)]);
+          if (d < best) best = d;
+        } else if (key.startsWith("route_")) {
+          const rid = key.replace("route_", "");
+          const r = state.routes.find(x => x.id === rid);
+          if (r && Number.isFinite(Number(r.liveLat))) {
+            const d = distM(originPt, [Number(r.liveLat), Number(r.liveLng)]);
+            if (d < best) best = d;
+          }
+        }
+      });
+      return Number.isFinite(best) ? best : null;
+    }
+
+    function runDetectorLoop() {
+      if (detectorTimer) { clearTimeout(detectorTimer); detectorTimer = null; }
+      const d = getNearestDetectorDistanceM();
+      if (d !== null) {
+        playDetectorBeep(d);
+        // Far (1500m+) -> ~2000ms gap, Very close (<50m) -> ~180ms gap
+        const intervalMs = Math.round(180 + Math.min(1, d / 1500) * 1820);
+        detectorTimer = setTimeout(runDetectorLoop, intervalMs);
+      } else {
+        detectorTimer = setTimeout(runDetectorLoop, 1500);
+      }
+    }
+
+    function syncDetectorToggleBtn() {
+      const btn = document.getElementById("detectorToggleBtn");
+      if (!btn) return;
+      btn.classList.toggle("active", pendingDetectorActive);
+      btn.textContent = `📡 Metal Detector (ටීක් ටීක්): ${pendingDetectorActive ? "ON" : "OFF"}`;
+    }
+    function togglePendingDetectorMode() {
+      pendingDetectorActive = !pendingDetectorActive;
+      syncDetectorToggleBtn();
+      if (pendingDetectorActive) playDetectorBeep(300);
     }
 
     function openBellToneModal(key, lat, lng, label) {
       pendingBellCtx = { key, lat, lng, label };
       const cur = state.alarms[key];
       selectedBellToneId = cur?.toneId || 1;
+      pendingDetectorActive = !!cur?.detector;
       document.getElementById("bellToneTitle").textContent = `🔔 ${label || "Alarm"} — Tone තෝරන්න`;
       document.getElementById("bellMetersInput").value = cur?.meters || DEFAULT_ALARM_METERS;
+      syncDetectorToggleBtn();
       renderBellToneList();
       document.getElementById("bellToneModal").classList.remove("hidden");
       playBellTonePreview(selectedBellToneId);
@@ -551,12 +656,14 @@
       state.alarms[pendingBellCtx.key] = {
         enabled: true,
         toneId: selectedBellToneId,
+        detector: pendingDetectorActive,
         meters,
         lat: pendingBellCtx.lat,
         lng: pendingBellCtx.lng
       };
       saveAlarmsStorage();
       document.getElementById("bellToneModal").classList.add("hidden");
+      runDetectorLoop();
       refreshCustomer(false);
     }
     function disableBellToneAlarm() {
@@ -1262,7 +1369,7 @@
     }
 
     function openWelcomeScreen() { document.getElementById("menuDrawer").classList.add("hidden"); document.getElementById("welcomeScreen").classList.remove("hidden"); }
-    function enterFromWelcome(role) { requestCompassPermission(); document.getElementById("welcomeScreen").classList.add("hidden"); setRole(role); }
+    function enterFromWelcome(role) { requestCompassPermission(); ensureAudioCtx(); document.getElementById("welcomeScreen").classList.add("hidden"); setRole(role); }
     function toggleMenuDrawer() { document.getElementById("menuDrawer").classList.toggle("hidden"); }
     function closeModals() { ["routePickerModal","multiRoundsModal","recordPromptModal","bellToneModal"].forEach(id => document.getElementById(id).classList.add("hidden")); }
     function forcePullCloudNow() { document.getElementById("menuDrawer").classList.add("hidden"); refreshCustomer(true); }
@@ -1299,6 +1406,7 @@
       initFirestoreSync();
       startAutoGps();
       applyRoleVisibility();
+      runDetectorLoop();
       setInterval(() => {
         if (state.running && state.role === "customer") refreshCustomer(false);
       }, 1000);
