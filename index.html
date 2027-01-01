@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.15 GPS Record & Status</title>
+  <title>ChoonPaan Radar — v4.16 Vendor Status Fix</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -256,7 +256,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.15-gps-record-status</span>
+      <span class="welcome-ver">v4.16-vendor-status-fix</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -400,10 +400,10 @@
       measurementId: "G-TGGVS3B475"
     };
     const STORAGE_KEY = "choonpaan_shared_routes_v7";
-    const LAST_VENDOR_STATE_KEY = "choonpaan_last_vendor_state_v1";
+    const LAST_VENDOR_STATE_KEY = "choonpaan_last_vendor_state_v2";
     const START_POS = [7.2946, 80.4495];
     const RANGE_STEPS = [0, 500, 1000, 1500, 2000, 3000, 5000, 7500, 10000];
-    const LIVE_HEARTBEAT_MS = 60000, IDLE_GPS_MAX_AGE_MS = 60000, RELOCATE_RESET_METERS = 50, DEFAULT_ALARM_METERS = 250;
+    const LIVE_HEARTBEAT_MS = 60000, IDLE_GPS_MAX_AGE_MS = 45000, RELOCATE_RESET_METERS = 50, DEFAULT_ALARM_METERS = 250;
 
     const STATUS_LINE_COLORS = {
       approaching: "#dc2626",
@@ -607,6 +607,13 @@
       return hb > 0 && (nowMs - hb) <= LIVE_HEARTBEAT_MS;
     }
 
+    function isVendorCurrentlyOnline(nowMs = nowServerMs()) {
+      if (!vendorIdlePresence) return false;
+      if (vendorIdlePresence.online === false || vendorIdlePresence.paused === true) return false;
+      const ts = Number(vendorIdlePresence.liveHeartbeatAt || 0);
+      return ts > 0 && (nowMs - ts) <= IDLE_GPS_MAX_AGE_MS;
+    }
+
     function resolveCustomerStatus(r, nowMs = nowServerMs()) {
       if (!r || r._isIdlePresence) return "idle";
       if (r.statusMode === "finished") return "finished";
@@ -711,6 +718,7 @@
       r.statusMode = pendingTripMode; r.tripStarted = pendingTripMode === "approaching";
       r.paused = false; r.liveLat = state.me[0]; r.liveLng = state.me[1]; r.liveMode = "gps";
       r.liveHeartbeatAt = nowServerMs(); r.updatedAt = nowServerMs();
+      modeVisible[pendingTripMode] = true;
       syncSwitchButtons(); saveVendorLastState();
       await writeRouteToCloud(r);
       await publishLiveGpsToCloud(r, state.me, currentHeadingDeg, 5, true, "gps");
@@ -812,12 +820,12 @@
       }
     }
 
-    function updateScheduleBadgeForRoute(r, pos, color) {
-      if (state.role !== "vendor" || !vendorVanVisible || !r || !r.rounds?.length || (r.statusMode !== "scheduled" && r.statusMode !== "finished")) {
+    function updateScheduleBadgeForRoute(r, pos, color, effectiveMode) {
+      if (state.role !== "vendor" || !vendorVanVisible || !r || !r.rounds?.length || (effectiveMode !== "scheduled" && effectiveMode !== "finished")) {
         if (scheduleBadgeMarker) { map.removeLayer(scheduleBadgeMarker); scheduleBadgeMarker = null; }
         return;
       }
-      const head = r.statusMode === "finished" ? "⚪ හෙට" : "🔵 අද";
+      const head = effectiveMode === "finished" ? "⚪ හෙට" : "🔵 අද";
       const lines = r.rounds.map((rd, i) => `${i + 1}. ${fmtAmPmFrom24(rd.time)}`).join("<br>");
       const html = `<div class="schedule-rounds-badge" style="--st-color:${color}"><div class="sr-head">${head} · ${r.routeName || r.bakery}</div><div>${lines}</div></div>`;
       const icon = L.divIcon({ className: "schedule-badge-host", html, iconSize:[0,0], iconAnchor:[0,0] });
@@ -825,21 +833,33 @@
       else { scheduleBadgeMarker.setLatLng(pos); scheduleBadgeMarker.setIcon(icon); }
     }
 
+    /* FIX: When a route's statusMode (blue/grey) is toggled Invisible in Vendor dock,
+       Vendor's own vehicle falls back to green ("idle") immediately. */
+    function resolveVendorEffectiveStatus(r, nowMs) {
+      if (!r) return "idle";
+      const rawSt = resolveCustomerStatus(r, nowMs);
+      if (rawSt === "idle") return "idle";
+      if (!modeVisible[rawSt]) return "idle";
+      return rawSt;
+    }
+
     function syncVendorOverlays() {
       const r = activeRouteId ? state.routes.find(x => x.id === activeRouteId) : null;
-      const st = r ? resolveCustomerStatus(r, nowServerMs()) : "idle";
-      const color = r ? getLineColorForStatus(st) : "#16a34a";
+      const nowMs = nowServerMs();
+      const rawSt = r ? resolveCustomerStatus(r, nowMs) : "idle";
+      const effSt = resolveVendorEffectiveStatus(r, nowMs);
+      const color = getLineColorForStatus(effSt);
       const nowPos = [...state.me];
 
-      document.getElementById("vendorEndTripBtn").classList.toggle("hidden", !(state.role === "vendor" && r && st !== "finished"));
+      document.getElementById("vendorEndTripBtn").classList.toggle("hidden", !(state.role === "vendor" && r && rawSt !== "finished"));
       if (state.role !== "vendor") return;
 
       updateGpsWaveAt(nowPos, currentHeadingDeg, color, true);
-      updateScheduleBadgeForRoute(r, nowPos, color);
+      updateScheduleBadgeForRoute(r, nowPos, color, effSt);
 
-      if (routeLineVisible && r?.coords?.length >= 2) {
+      if (routeLineVisible && effSt !== "idle" && r?.coords?.length >= 2) {
         routeLine.setLatLngs(r.coords);
-        routeLine.setStyle({ color, weight: 4.5, opacity: st === "finished" ? 0.35 : 0.78, dashArray: "8,8" }).addTo(map);
+        routeLine.setStyle({ color, weight: 4.5, opacity: effSt === "finished" ? 0.35 : 0.78, dashArray: "8,8" }).addTo(map);
       } else map.removeLayer(routeLine);
 
       if (vendorVanVisible && rtdbEnabled && rtdb) {
@@ -853,20 +873,23 @@
 
     function getCustomerRoutesToRender(nowMs) {
       if (!vendorVanVisible) return [];
+      const onlineNow = isVendorCurrentlyOnline(nowMs);
       const list = state.routes.filter(r => {
         const st = resolveCustomerStatus(r, nowMs);
         if (st === "idle") return false;
         if (!modeVisible[st]) return false;
         if (r.vis && r.vis.vanVisible === false) return false;
-        if (st === "approaching" && r.online === false) return false;
-        if (st === "approaching") return !r.paused;
+        if (st === "approaching") {
+          if (!onlineNow || r.online === false || r.paused) return false;
+          return true;
+        }
         if (st === "scheduled") return !r.paused;
         if (st === "finished") return !(lastEndedPos && r.liveLat && distM(lastEndedPos, [r.liveLat, r.liveLng]) > RELOCATE_RESET_METERS);
         return false;
       });
       if (list.length) return list;
 
-      if (vendorIdlePresence && Number.isFinite(Number(vendorIdlePresence.liveLat)) && (nowMs - Number(vendorIdlePresence.liveHeartbeatAt || 0)) <= IDLE_GPS_MAX_AGE_MS) {
+      if (onlineNow && vendorIdlePresence && Number.isFinite(Number(vendorIdlePresence.liveLat))) {
         return [vendorIdlePresence];
       }
       return [];
@@ -877,6 +900,7 @@
       const nowMs = nowServerMs(), originPt = getOriginPt(), rangeM = RANGE_STEPS[state.rangeIdx];
       rangeCircle.setLatLng(originPt); rangeCircle.setRadius(rangeM);
       const routesToShow = getCustomerRoutesToRender(nowMs);
+      const onlineNow = isVendorCurrentlyOnline(nowMs);
       const isIdleGreenOnly = routesToShow.length > 0 && routesToShow.every(r => resolveCustomerStatus(r, nowMs) === "idle");
       syncCustomerPinMarkers(isIdleGreenOnly);
 
@@ -891,7 +915,7 @@
       for (const r of routesToShow) {
         const st = resolveCustomerStatus(r, nowMs);
         const hasLive = Number.isFinite(Number(r.liveLat)) && Number.isFinite(Number(r.liveLng));
-        if (hasLive && st === "approaching") anyGpsLive = true;
+        if (hasLive && st === "approaching" && onlineNow) anyGpsLive = true;
         const vanPos = hasLive ? [Number(r.liveLat), Number(r.liveLng)] : (r.coords?.[0] || state.me);
         const color = getLineColorForStatus(st);
         const hasRouteCoords = Array.isArray(r.coords) && r.coords.length >= 2;
@@ -909,10 +933,11 @@
         else { const existingTether = tetherLinesMap.get(r.id); if (existingTether) { map.removeLayer(existingTether); tetherLinesMap.delete(r.id); } }
 
         const deg = Number(r.gpsHeading) || 0;
-        const showWaves = st !== "finished";
+        /* Waves ONLY when vendor is live/online (not when offline with a saved scheduled/finished card) */
+        const showWaves = st === "idle" ? onlineNow : (st === "approaching" ? onlineNow : onlineNow);
         const vanTimesHtml = formatPlainTimesList(getVehicleStartTimes(r, st));
         const iconHtml = `<div class="van-anchor ${showWaves ? "" : "no-waves"}" style="--st-color:${color}"><div class="van-rings"><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div></div><div class="van-rot" style="transform:rotate(${deg}deg)"><div class="van-nose"></div><div class="van-core" style="transform:rotate(${-deg}deg)">🚐</div></div>${vanTimesHtml ? `<div class="van-times-plain">${vanTimesHtml}</div>` : ""}</div>`;
-        const sig = `${st}|${Math.round(deg/4)*4}|${vanTimesHtml}`;
+        const sig = `${st}|${showWaves ? "W" : "NW"}|${Math.round(deg/4)*4}|${vanTimesHtml}`;
         let vanM = vanMarkersMap.get(r.id);
         if (!vanM) {
           vanM = L.marker(vanPos, { icon: L.divIcon({ className: "van-marker-host", html: iconHtml, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map);
@@ -941,9 +966,9 @@
         }
       }
 
-      document.getElementById("gpsStatusPill").textContent = anyGpsLive ? "📡 VENDOR GPS LIVE" : (vendorIdlePresence ? "🟢 VENDOR ONLINE" : "📡 GPS READY");
-      document.getElementById("gpsStatusPill").className = `gps-status-pill ${(anyGpsLive || vendorIdlePresence) ? "on" : ""}`;
-      document.getElementById("diagPill").textContent = `DIAG: gps-only routes=${routesToShow.length} hdg=${Math.round(currentHeadingDeg)}°`;
+      document.getElementById("gpsStatusPill").textContent = anyGpsLive ? "📡 VENDOR GPS LIVE" : (onlineNow ? "🟢 VENDOR ONLINE" : "⚪ VENDOR OFFLINE");
+      document.getElementById("gpsStatusPill").className = `gps-status-pill ${(anyGpsLive || onlineNow) ? "on" : ""}`;
+      document.getElementById("diagPill").textContent = `DIAG: gps-only routes=${routesToShow.length} online=${onlineNow ? 1 : 0}`;
 
       clusterMarkersMap.forEach(m => map.removeLayer(m)); clusterMarkersMap.clear();
       bellLinkLinesMap.forEach(l => map.removeLayer(l)); bellLinkLinesMap.clear();
@@ -988,7 +1013,7 @@
         }
         const idle = liveMap._vendor_idle;
         if (idle && idle.paused !== true && Number.isFinite(Number(idle.lat)) && (now - Number(idle.ts || 0)) <= IDLE_GPS_MAX_AGE_MS) {
-          vendorIdlePresence = { id: "_vendor_idle", routeName: "වෙළෙන්දා", bakery: "ONLINE", name: "Live Standby", statusMode: "idle", liveMode: "gps", liveLat: Number(idle.lat), liveLng: Number(idle.lng), gpsHeading: Number(idle.heading) || 0, liveHeartbeatAt: Number(idle.ts || now), coords: [], _isIdlePresence: true };
+          vendorIdlePresence = { id: "_vendor_idle", routeName: "වෙළෙන්දා", bakery: "ONLINE", name: "Live Standby", statusMode: "idle", liveMode: "gps", liveLat: Number(idle.lat), liveLng: Number(idle.lng), gpsHeading: Number(idle.heading) || 0, liveHeartbeatAt: Number(idle.ts || now), online: true, coords: [], _isIdlePresence: true };
         } else vendorIdlePresence = null;
 
         Object.keys(liveMap).forEach(k => {
@@ -1008,7 +1033,9 @@
             r.liveHeartbeatAt = ts > 0 ? ts : 0;
           }
         });
-        syncVendorOverlays(); refreshCustomer(true);
+        syncSwitchButtons();
+        syncVendorOverlays();
+        refreshCustomer(true);
       });
     }
 
@@ -1028,7 +1055,9 @@
             return { ...data, liveLat: prev?.liveLat ?? null, liveLng: prev?.liveLng ?? null, gpsHeading: prev?.gpsHeading ?? 0, liveMode: "gps", liveHeartbeatAt: prev?.liveHeartbeatAt ?? 0, online: prev?.online ?? false };
           });
           document.getElementById("syncPill").textContent = `Sync: GPS Live (${state.routes.length}/${totalDocsCount})`;
-          syncVendorOverlays(); refreshCustomer(true);
+          syncSwitchButtons();
+          syncVendorOverlays();
+          refreshCustomer(true);
         });
       } catch {}
     }
