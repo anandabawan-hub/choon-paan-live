@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.17 Customer Labels Clean</title>
+  <title>ChoonPaan Radar — v4.18 Van Timetable Labels</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -165,13 +165,17 @@
       transition: transform 0.18s ease-out;
     }
     .van-times-plain {
-      position: absolute; left: 22px; top: -16px;
-      font-size: 10.5px; font-weight: 900; line-height: 1.25;
+      position: absolute; left: 22px; top: -18px;
+      font-size: 10px; font-weight: 900; line-height: 1.3;
       color: var(--st-color, #16a34a); white-space: nowrap; pointer-events: none;
       text-shadow: -1.5px 0 0 #fff, 1.5px 0 0 #fff, 0 -1.5px 0 #fff, 0 1.5px 0 #fff;
     }
-    .van-times-plain .van-name {
-      color: #0f172a; font-size: 11px;
+    .van-times-plain .van-head-row {
+      font-size: 11px; color: #0f172a; margin-bottom: 1px;
+    }
+    .van-times-plain .van-status-tag {
+      color: var(--st-color, #16a34a);
+      margin-left: 4px;
     }
 
     .schedule-rounds-badge {
@@ -254,7 +258,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.17-customer-labels-clean</span>
+      <span class="welcome-ver">v4.18-van-timetable-labels</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -342,7 +346,7 @@
     </div>
   </div>
 
-  <!-- Minimal Recording Bar (Map + End + Cancel ONLY) -->
+  <!-- Minimal Recording Bar -->
   <div class="rec-bar hidden" id="recBar">
     <button class="rec-btn end" onclick="finishRecordedRoute()">✅ End</button>
     <button class="rec-btn cancel" onclick="cancelRecordedRoute()">✕ Cancel</button>
@@ -424,6 +428,11 @@
     const lastAlarmFiredMap = new Map();
 
     function nowServerMs() { return Date.now() + serverTimeOffsetMs; }
+    function fmtAmPmFrom24(hhmm) {
+      const [h, m] = String(hhmm || "08:00").split(":").map(Number);
+      const hr = Number.isFinite(h) ? h : 8, mn = Number.isFinite(m) ? m : 0;
+      return `${String(hr % 12 || 12).padStart(2, "0")}:${String(mn).padStart(2, "0")} ${hr >= 12 ? "PM" : "AM"}`;
+    }
     function distM(a, b) { const R = 6371000, r = x => x*Math.PI/180, dLat = r(b[0]-a[0]), dLng = r(b[1]-a[1]), h = Math.sin(dLat/2)**2 + Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dLng/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
     function fmtDist(m) { return m >= 1000 ? `${(m/1000).toFixed(1)} km` : `${Math.round(m)} m`; }
     function fmtMins(distMeters) { return `${Math.max(1, Math.round((distMeters / 9.7) / 60))} min`; }
@@ -513,7 +522,19 @@
     function getCustomerVanLabelHtml(r, st) {
       const name = (r.routeName || r.bakery || r.name || "වාහනය").trim();
       const statusTag = st === "finished" ? "හෙට" : (st === "scheduled" ? "අද" : "LIVE");
-      return `<span class="van-name">${name}</span><br>${statusTag}`;
+      const headHtml = `<div class="van-head-row">${name}<span class="van-status-tag">${statusTag}</span></div>`;
+      if (st === "idle") return headHtml;
+
+      let times = [];
+      if (Array.isArray(r.rounds) && r.rounds.length) {
+        times = r.rounds.map(rd => fmtAmPmFrom24(rd.time));
+      } else if (Array.isArray(r.slots) && r.slots.length) {
+        times = r.slots;
+      }
+      if (!times.length) return headHtml;
+
+      const timesHtml = times.map((t, i) => `<div>${i + 1}. ${t}</div>`).join("");
+      return headHtml + timesHtml;
     }
 
     function handleCompassEvent(e) {
@@ -677,6 +698,7 @@
       const r = state.routes.find(x => x.id === pendingScheduleRouteId); if (!r) return;
       const rows = [...document.querySelectorAll("#multiRoundsRows .round-row")];
       r.rounds = rows.map((row, i) => ({ label: `${i + 1}`, time: row.querySelector(".rd-time").value || "08:00" }));
+      r.slots = r.rounds.map(rd => fmtAmPmFrom24(rd.time));
       r.note = document.getElementById("roundNoteInput").value.trim();
       r.updatedAt = nowServerMs();
       document.getElementById("multiRoundsModal").classList.add("hidden");
@@ -715,6 +737,8 @@
       lastEndedPos = [...state.me];
       if (r) {
         r.statusMode = "finished"; r.tripStarted = false; r.paused = false; r.liveLat = state.me[0]; r.liveLng = state.me[1]; r.updatedAt = nowServerMs();
+        if (!r.rounds?.length) r.rounds = [{ label: "1", time: "07:30" }, { label: "2", time: "15:30" }];
+        r.slots = r.rounds.map(rd => fmtAmPmFrom24(rd.time));
         saveVendorLastState();
         await writeRouteToCloud(r);
         if (rtdbEnabled && rtdb) await rtdb.ref(`live/${r.id}`).set({ mode: "gps", lat: state.me[0], lng: state.me[1], heading: currentHeadingDeg, statusMode: "finished", tripStarted: false, paused: false, online: false, ts: nowServerMs() }).catch(() => {});
@@ -761,6 +785,8 @@
         bakery: recDraftMeta?.bakery || "බේකරි",
         name: "GPS Vendor",
         phone: "0770000000",
+        slots: ["07:30 AM", "03:30 PM"],
+        rounds: [{ label: "1", time: "07:30" }, { label: "2", time: "15:30" }],
         statusMode: pendingTripMode || "scheduled",
         coords
       };
@@ -805,7 +831,10 @@
         return;
       }
       const head = effectiveMode === "finished" ? "⚪ හෙට" : "🔵 අද";
-      const html = `<div class="schedule-rounds-badge" style="--st-color:${color}"><div class="sr-head">${head} · ${r.routeName || r.bakery}</div></div>`;
+      const lines = Array.isArray(r.rounds) && r.rounds.length
+        ? r.rounds.map((rd, i) => `${i + 1}. ${fmtAmPmFrom24(rd.time)}`).join("<br>")
+        : "";
+      const html = `<div class="schedule-rounds-badge" style="--st-color:${color}"><div class="sr-head">${head} · ${r.routeName || r.bakery}</div>${lines ? `<div>${lines}</div>` : ""}</div>`;
       const icon = L.divIcon({ className: "schedule-badge-host", html, iconSize:[0,0], iconAnchor:[0,0] });
       if (!scheduleBadgeMarker) scheduleBadgeMarker = L.marker(pos, { interactive: false, zIndexOffset: 940, icon }).addTo(map);
       else { scheduleBadgeMarker.setLatLng(pos); scheduleBadgeMarker.setIcon(icon); }
@@ -1033,7 +1062,7 @@
     async function writeRouteToCloud(r) {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.routes)); } catch {}
       if (!fsEnabled || !fsDb) return;
-      const compact = { id: r.id, routeName: r.routeName, bakery: r.bakery, name: r.name, phone: r.phone, statusMode: r.statusMode, tripStarted: !!r.tripStarted, coordsJson: JSON.stringify(r.coords || []), note: r.note || "", updatedAt: nowServerMs() };
+      const compact = { id: r.id, routeName: r.routeName, bakery: r.bakery, name: r.name, phone: r.phone, slots: r.slots || [], rounds: r.rounds || [], statusMode: r.statusMode, tripStarted: !!r.tripStarted, coordsJson: JSON.stringify(r.coords || []), note: r.note || "", updatedAt: nowServerMs() };
       try { await fsDb.collection("choonpaan_routes").doc(compact.id).set(compact, { merge: true }); } catch {}
     }
 
