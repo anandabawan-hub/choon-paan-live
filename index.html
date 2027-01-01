@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.11 Idle Bell Pin</title>
+  <title>ChoonPaan Radar — v4.12 Bell Set Alarm & ETA</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -169,6 +169,7 @@
       padding: 0 5px; border-radius: 999px; font-size: 8.5px; font-weight: 900;
       background: var(--st-color, #16a34a); color: #fff;
     }
+    .van-start-line { margin-top: 2px; color: #86efac; font-size: 8.8px; font-weight: 800; }
     .van-times-list { margin-top: 2px; color: #fde047; font-size: 9px; font-weight: 800; }
 
     .schedule-rounds-badge {
@@ -178,16 +179,37 @@
     }
     .schedule-rounds-badge .sr-head { color: #fde047; font-weight: 900; }
 
-    .bell-cluster-wrap { position: relative; width: 0; height: 0; cursor: pointer; }
+    /* Bell Cluster + Right Set-Alarm Button + Count & ETA Badge */
+    .bell-cluster-wrap { position: relative; width: 0; height: 0; display: flex; align-items: center; }
     .bell-btn {
-      position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%;
+      position: relative; width: 30px; height: 30px; border-radius: 50%;
       border: 2px solid #fff; color: #fff; display: grid; place-items: center; font-size: 13px;
-      box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+      box-shadow: 0 4px 10px rgba(0,0,0,0.28); cursor: pointer;
     }
     .bell-btn.live-red { background: #ef4444; }
     .bell-btn.scheduled-blue { background: #2563eb; }
     .bell-btn.finished-grey { background: #64748b; }
     .bell-btn.standby-green { background: #16a34a; }
+    .bell-btn.alarm-armed::after {
+      content: ""; position: absolute; inset: -5px; border-radius: 50%;
+      border: 2px solid #fde047; animation: gpsWave 1.9s infinite ease-out;
+    }
+    .bell-right-stack {
+      margin-left: 5px; display: flex; flex-direction: column; gap: 2px;
+      background: rgba(15,23,42,0.92); border: 1.5px solid var(--st-color, #16a34a);
+      border-radius: 9px; padding: 3px 6px; color: #fff; white-space: nowrap;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.25);
+    }
+    .bell-top-row { display: flex; align-items: center; gap: 4px; font-size: 9.5px; font-weight: 900; }
+    .bell-count-pill {
+      padding: 0 5px; border-radius: 999px; font-size: 8.5px; font-weight: 900;
+      background: var(--st-color, #16a34a); color: #fff;
+    }
+    .bell-set-btn {
+      border: 0; border-radius: 6px; padding: 1px 5px; font-size: 8.5px; font-weight: 900;
+      background: #f59e0b; color: #0f172a; cursor: pointer;
+    }
+    .bell-eta-line { font-size: 8.8px; font-weight: 800; color: #fde047; line-height: 1.15; }
 
     .flow-dash { stroke-dasharray: 8, 8; animation: flowMove 0.9s linear infinite; }
     @keyframes flowMove { to { stroke-dashoffset: -16; } }
@@ -210,18 +232,6 @@
     .me-core { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #eab308; border: 2px solid #0f172a; }
     .pin-wrap { position: relative; width: 24px; height: 24px; }
     .pin-core { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #f59e0b; border: 2px solid #0f172a; }
-
-    /* Yellow dot transformed into Bell when Green standby van is active */
-    .alarm-bell-dot {
-      position: relative; width: 32px; height: 32px; border-radius: 50%;
-      background: #eab308; color: #0f172a; border: 2.5px solid #fff;
-      display: grid; place-items: center; font-size: 15px; font-weight: 900;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.32); cursor: pointer;
-    }
-    .alarm-bell-dot.has-alarm::after {
-      content: ""; position: absolute; inset: -5px; border-radius: 50%;
-      border: 2.5px solid #eab308; animation: gpsWave 1.9s infinite ease-out;
-    }
 
     .gmaps-fab { position: fixed; right: 12px; bottom: 175px; z-index: 640; width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(15,23,42,0.2); background: #fff; display: grid; place-items: center; cursor: pointer; }
     .bottom-dock { position: fixed; left: 8px; right: 8px; bottom: 10px; z-index: 610; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; pointer-events: none; }
@@ -255,7 +265,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.11-idle-bell-pin</span>
+      <span class="welcome-ver">v4.12-bell-set-alarm-hud</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -383,7 +393,7 @@
   </div>
   <div class="modal hidden" id="alarmModal">
     <div class="modal-card">
-      <strong id="alTitle">කහ ඩොට් Alarm</strong>
+      <strong id="alTitle">🔔 සීනුව Alarm</strong>
       <div id="alCoordsLabel" style="font-size:12px;color:#475569"></div>
       <select id="alMetersSelect">
         <option value="100">100 m</option>
@@ -425,16 +435,17 @@
     };
 
     let fsDb = null, rtdb = null, fsEnabled = false, rtdbEnabled = false, totalDocsCount = 0, serverTimeOffsetMs = 0;
-    const state = { role: "customer", me: [...START_POS], pin: [...START_POS], hasPin: false, rangeIdx: 4, running: true, selectedId: null, alarms: { idlePin: null }, routes: [] };
+    const state = { role: "customer", me: [...START_POS], pin: [...START_POS], hasPin: false, rangeIdx: 4, running: true, selectedId: null, alarms: {}, routes: [] };
     let customerViewMode = "auto", vendorMode = "simulation", activeRouteId = null, pendingTripMode = "approaching", pendingScheduleRouteId = null;
-    let vendorVanVisible = true, routeLineVisible = true, idleBellModeActive = false, lastPinIconSig = "";
+    let vendorVanVisible = true, routeLineVisible = true, idleBellModeActive = false, editingAlarmKey = "idle";
     const modeVisible = { approaching: true, scheduled: true, finished: true };
     let map, meMarker, pinMarker, rangeCircle, turnArrowsLayer, unmappedLayerGroup, vehicleMarker, gpsWaveMarker, gpsWaveSig = "", scheduleBadgeMarker, startMarker, routeLine, autoGpsLine;
     let planePathMarkers = [], clusterRegistry = [], lastPlaneSig = "";
     let lastFrame = performance.now(), lastFrameDt = 0.016, currentHeadingDeg = 0, smoothedHeadingDeg = 0, gpsSpeedMps = 0, gpsWatchId = null, autoRecording = false, compassAttached = false;
     let isMoving = false, simDir = 1, simTraveled = 0, unmappedMode = false, manualTrail = [], startPos = [...START_POS];
     const vanMarkersMap = new Map(), vanIconSigMap = new Map(), tetherLinesMap = new Map(), bellLinkLinesMap = new Map(), routeLinesMap = new Map(), clusterMarkersMap = new Map();
-    let vendorIdlePresence = null, lastEndedPos = null, uiToastTimer = null, lastHeadingPublishMs = 0, lastRtdbPublishMs = 0, lastIdleHeartbeatMs = 0, lastIdleAlarmFiredAt = 0;
+    let vendorIdlePresence = null, lastEndedPos = null, uiToastTimer = null, lastHeadingPublishMs = 0, lastRtdbPublishMs = 0, lastIdleHeartbeatMs = 0;
+    const lastAlarmFiredMap = new Map();
 
     function nowServerMs() { return Date.now() + serverTimeOffsetMs; }
     function fmtAmPmFrom24(hhmm) {
@@ -478,59 +489,65 @@
 
     function syncCustomerPinMarkers(isIdleGreenOnly) {
       idleBellModeActive = !!isIdleGreenOnly;
-      const activeAlarm = state.alarms.idlePin;
-      const hasAlarm = !!(activeAlarm && activeAlarm.enabled);
-      const pinHtml = idleBellModeActive
-        ? `<div class="alarm-bell-dot ${hasAlarm ? "has-alarm" : ""}" onclick="event.stopPropagation();openIdlePinAlarmModal()">🔔</div>`
-        : `<div class="pin-wrap"><div class="pin-core"></div></div>`;
-      const sig = `${idleBellModeActive}|${hasAlarm}`;
-
       if (idleBellModeActive) {
         if (meMarker) map.removeLayer(meMarker);
         const anchorPt = state.hasPin ? state.pin : state.me;
+        const al = state.alarms.idle;
+        const cls = `bell-btn standby-green ${al?.enabled ? "alarm-armed" : ""}`;
+        const etaText = al?.enabled ? `🔔 ${al.meters}m` : "Set Alarm";
+        const html = `<div class="bell-cluster-wrap" style="--st-color:#16a34a"><div class="${cls}" onclick="event.stopPropagation();openClusterModal(-1)">🔔</div><div class="bell-right-stack"><div class="bell-top-row"><span class="bell-count-pill">1</span><button type="button" class="bell-set-btn" onclick="event.stopPropagation();openAlarmForKey('idle','කොළ වාහනය',${anchorPt[0]},${anchorPt[1]})">Set</button></div><div class="bell-eta-line">${etaText}</div></div></div>`;
         pinMarker.setLatLng(anchorPt);
-        if (lastPinIconSig !== sig) {
-          lastPinIconSig = sig;
-          pinMarker.setIcon(L.divIcon({ className: "cluster-marker-host", html: pinHtml, iconSize: [32, 32], iconAnchor: [16, 16] }));
-        }
+        pinMarker.setIcon(L.divIcon({ className: "cluster-marker-host", html, iconSize: [0, 0], iconAnchor: [0, 0] }));
         if (!map.hasLayer(pinMarker)) pinMarker.addTo(map);
       } else {
-        if (lastPinIconSig !== "normal") {
-          lastPinIconSig = "normal";
-          meMarker.setIcon(L.divIcon({ className: "", html: `<div class="me-wrap"><div class="me-core"></div></div>`, iconSize: [22, 22], iconAnchor: [11, 11] }));
-          pinMarker.setIcon(L.divIcon({ className: "", html: `<div class="pin-wrap"><div class="pin-core"></div></div>`, iconSize: [24, 24], iconAnchor: [12, 12] }));
-        }
+        meMarker.setIcon(L.divIcon({ className: "", html: `<div class="me-wrap"><div class="me-core"></div></div>`, iconSize: [22, 22], iconAnchor: [11, 11] }));
+        pinMarker.setIcon(L.divIcon({ className: "", html: `<div class="pin-wrap"><div class="pin-core"></div></div>`, iconSize: [24, 24], iconAnchor: [12, 12] }));
         if (!map.hasLayer(meMarker)) meMarker.addTo(map);
         if (state.hasPin && !map.hasLayer(pinMarker)) pinMarker.addTo(map);
         if (!state.hasPin && map.hasLayer(pinMarker)) map.removeLayer(pinMarker);
       }
     }
 
-    function openIdlePinAlarmModal() {
-      const anchorPt = state.hasPin ? state.pin : state.me;
-      const cur = state.alarms.idlePin;
-      document.getElementById("alTitle").textContent = "🔔 කහ ඩොට් Alarm (කොළ වාහනයට)";
-      document.getElementById("alCoordsLabel").textContent = `ලක්ෂය: ${anchorPt[0].toFixed(5)}, ${anchorPt[1].toFixed(5)}`;
+    function openAlarmForKey(key, label, lat, lng) {
+      editingAlarmKey = key;
+      const cur = state.alarms[key];
+      document.getElementById("alTitle").textContent = `🔔 Alarm — ${label}`;
+      document.getElementById("alCoordsLabel").textContent = `ලක්ෂය: ${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}`;
       document.getElementById("alMetersSelect").value = String(cur?.meters || 250);
       document.getElementById("alarmModal").classList.remove("hidden");
     }
 
     function saveSlotAlarm() {
-      const anchorPt = state.hasPin ? [...state.pin] : [...state.me];
       const meters = Number(document.getElementById("alMetersSelect").value || 250);
-      state.alarms.idlePin = { enabled: true, meters, lat: anchorPt[0], lng: anchorPt[1] };
-      lastPinIconSig = "";
-      syncCustomerPinMarkers(true);
+      const anchorPt = state.hasPin ? [...state.pin] : [...state.me];
+      const prev = state.alarms[editingAlarmKey] || {};
+      state.alarms[editingAlarmKey] = {
+        enabled: true,
+        meters,
+        lat: prev.lat ?? anchorPt[0],
+        lng: prev.lng ?? anchorPt[1]
+      };
       document.getElementById("alarmModal").classList.add("hidden");
       showUiToast(`🔔 ${meters}m Alarm Save වුණා`);
+      refreshCustomer(true);
     }
 
     function clearSlotAlarm() {
-      state.alarms.idlePin = null;
-      lastPinIconSig = "";
-      syncCustomerPinMarkers(idleBellModeActive);
+      delete state.alarms[editingAlarmKey];
       document.getElementById("alarmModal").classList.add("hidden");
       showUiToast("🔕 Alarm ඉවත් කළා");
+      refreshCustomer(true);
+    }
+
+    function checkAlarmTriggers(key, vanPos, targetPt, nowMs) {
+      const al = state.alarms[key];
+      if (!al || !al.enabled) return;
+      const d = distM(vanPos, targetPt);
+      const lastFired = lastAlarmFiredMap.get(key) || 0;
+      if (d <= al.meters && (nowMs - lastFired) > 25000) {
+        lastAlarmFiredMap.set(key, nowMs);
+        showUiToast(`🔔 Alarm! ${Math.round(d)}m ළඟයි`);
+      }
     }
 
     /* Compass / Device Orientation */
@@ -634,6 +651,12 @@
       return "idle";
     }
     function getStatusBadgeText(st) { return st === "approaching" ? "LIVE" : (st === "scheduled" ? "අද" : (st === "finished" ? "හෙට" : "ONLINE")); }
+
+    function formatVehicleStartLabel(r, st) {
+      if (st === "idle") return "Start: දැන් (Online)";
+      if (Array.isArray(r.rounds) && r.rounds.length) return `Start: ${fmtAmPmFrom24(r.rounds[0].time)}`;
+      return st === "approaching" ? "Start: LIVE" : "Start: Timetable";
+    }
 
     function syncCustomerModeButton() {
       const btn = document.getElementById("customerModeBtn");
@@ -876,16 +899,6 @@
       return [];
     }
 
-    function checkIdlePinAlarm(vanPos, nowMs) {
-      const al = state.alarms.idlePin;
-      if (!al || !al.enabled) return;
-      const d = distM(vanPos, [al.lat, al.lng]);
-      if (d <= al.meters && (nowMs - lastIdleAlarmFiredAt) > 25000) {
-        lastIdleAlarmFiredAt = nowMs;
-        showUiToast(`🔔 කොළ වාහනය Alarm ලක්ෂයට ${Math.round(d)}m ළඟයි!`);
-      }
-    }
-
     function refreshCustomer(rebuildCards = false) {
       if (state.role !== "customer") return;
       const nowMs = nowServerMs(), originPt = getOriginPt(), rangeM = RANGE_STEPS[state.rangeIdx];
@@ -912,7 +925,7 @@
         const hasRouteCoords = Array.isArray(r.coords) && r.coords.length >= 2;
         const nearest = hasRouteCoords ? nearestPointOnRoute(r, originPt) : { pt: vanPos, dist: distM(originPt, vanPos) };
 
-        if (st === "idle") checkIdlePinAlarm(vanPos, nowMs);
+        if (st === "idle") checkAlarmTriggers("idle", vanPos, state.hasPin ? state.pin : state.me, nowMs);
 
         const showRoute = routeLineVisible && !(r.vis && r.vis.routeVisible === false) && st !== "idle" && hasRouteCoords;
         if (rebuildCards || !routeLinesMap.has(r.id)) {
@@ -929,11 +942,12 @@
 
         const deg = Number(r.gpsHeading) || 0;
         const showWaves = st !== "finished";
+        const startLabel = formatVehicleStartLabel(r, st);
         const timesHtml = Array.isArray(r.rounds) && r.rounds.length
           ? `<div class="van-times-list">${r.rounds.map((rd, i) => `${i + 1}. ${fmtAmPmFrom24(rd.time)}`).join("<br>")}</div>`
           : "";
-        const iconHtml = `<div class="van-anchor ${showWaves ? "" : "no-waves"}" style="--st-color:${color}"><div class="van-rings"><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div></div><div class="van-rot" style="transform:rotate(${deg}deg)"><div class="van-nose"></div><div class="van-core" style="transform:rotate(${-deg}deg)">🚐</div></div><div class="van-side-box"><div class="van-side-head"><span>${r.routeName || r.name}</span><span class="van-mode-pill">${getStatusBadgeText(st)}</span></div>${timesHtml}</div></div>`;
-        const sig = `${st}|${Math.round(deg/4)*4}|${timesHtml}`;
+        const iconHtml = `<div class="van-anchor ${showWaves ? "" : "no-waves"}" style="--st-color:${color}"><div class="van-rings"><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div></div><div class="van-rot" style="transform:rotate(${deg}deg)"><div class="van-nose"></div><div class="van-core" style="transform:rotate(${-deg}deg)">🚐</div></div><div class="van-side-box"><div class="van-side-head"><span>${r.routeName || r.name}</span><span class="van-mode-pill">${getStatusBadgeText(st)}</span></div><div class="van-start-line">${startLabel}</div>${timesHtml}</div></div>`;
+        const sig = `${st}|${Math.round(deg/4)*4}|${startLabel}|${timesHtml}`;
         let vanM = vanMarkersMap.get(r.id);
         if (!vanM) {
           vanM = L.marker(vanPos, { icon: L.divIcon({ className: "van-marker-host", html: iconHtml, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map);
@@ -948,13 +962,14 @@
           const bellAnchor = overlap ? [vanPos[0] - 0.00032, vanPos[1] + 0.00032] : nearest.pt;
           const ptPx = map.latLngToContainerPoint(bellAnchor);
           let found = clusters.find(c => Math.hypot(ptPx.x - c.px, ptPx.y - c.py) <= 34);
-          if (found) found.items.push({ r, nearest, overlap, vanPos });
-          else clusters.push({ latlng: bellAnchor, px: ptPx.x, py: ptPx.y, items: [{ r, nearest, overlap, vanPos }] });
+          if (found) found.items.push({ r, nearest, overlap, vanPos, st });
+          else clusters.push({ latlng: bellAnchor, px: ptPx.x, py: ptPx.y, items: [{ r, nearest, overlap, vanPos, st }] });
 
           const distToBell = Math.round(distM(originPt, bellAnchor));
           if (distToBell <= rangeM || st === "approaching") {
             planeParts.push({ r, targetPt: bellAnchor, distMeters: distToBell, statusMode: st });
           }
+          checkAlarmTriggers(`route_${r.id}`, vanPos, bellAnchor, nowMs);
         }
 
         const distToVan = Math.round(distM(originPt, vanPos));
@@ -971,13 +986,20 @@
       bellLinkLinesMap.forEach(l => map.removeLayer(l)); bellLinkLinesMap.clear();
       clusters.forEach((c, idx) => {
         const first = c.items[0];
-        const mode = resolveCustomerStatus(first.r, nowMs);
+        const mode = first.st || resolveCustomerStatus(first.r, nowMs);
         const color = getLineColorForStatus(mode);
         const cls = mode === "approaching" ? "live-red" : (mode === "scheduled" ? "scheduled-blue" : (mode === "finished" ? "finished-grey" : "standby-green"));
+        const alarmKey = `route_${first.r.id}`;
+        const hasAlarm = !!state.alarms[alarmKey]?.enabled;
+        const distToBell = distM(first.vanPos, c.latlng);
+        const etaText = mode === "finished" ? "හෙට" : `${fmtDist(distToBell)} · ${fmtClock(distToBell / 9.7)}`;
+        const safeLabel = String(first.r.routeName || first.r.bakery || "Route").replace(/'/g, "");
+
         if (first.overlap && first.vanPos) {
           bellLinkLinesMap.set(idx, L.polyline([first.vanPos, c.latlng], { color, weight: 1.8, dashArray: "4,5", opacity: 0.75 }).addTo(map));
         }
-        clusterMarkersMap.set(idx, L.marker(c.latlng, { zIndexOffset: 500, icon: L.divIcon({ className: "cluster-marker-host", html: `<div class="bell-cluster-wrap" onclick="event.stopPropagation();openClusterModal(${idx})"><div class="bell-btn ${cls}">🔔</div></div>`, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map));
+        const html = `<div class="bell-cluster-wrap" style="--st-color:${color}"><div class="bell-btn ${cls} ${hasAlarm ? "alarm-armed" : ""}" onclick="event.stopPropagation();openClusterModal(${idx})">🔔</div><div class="bell-right-stack"><div class="bell-top-row"><span class="bell-count-pill">${c.items.length}</span><button type="button" class="bell-set-btn" onclick="event.stopPropagation();openAlarmForKey('${alarmKey}','${safeLabel}',${c.latlng[0]},${c.latlng[1]})">Set</button></div><div class="bell-eta-line">${etaText}</div></div></div>`;
+        clusterMarkersMap.set(idx, L.marker(c.latlng, { zIndexOffset: 500, icon: L.divIcon({ className: "cluster-marker-host", html, iconSize:[0,0], iconAnchor:[0,0] }) }).addTo(map));
       });
       clusterRegistry = clusters;
 
@@ -997,8 +1019,17 @@
     }
 
     function openClusterModal(idx) {
+      if (idx < 0 && vendorIdlePresence) {
+        const d = distM(state.hasPin ? state.pin : state.me, [vendorIdlePresence.liveLat, vendorIdlePresence.liveLng]);
+        document.getElementById("clusterBody").innerHTML = `<div><b>🟢 වෙළෙන්දා (ONLINE)</b> · ${fmtDist(d)} · ${fmtClock(d / 9.7)}</div>`;
+        document.getElementById("clusterModal").classList.remove("hidden");
+        return;
+      }
       const c = clusterRegistry[idx]; if (!c) return;
-      document.getElementById("clusterBody").innerHTML = c.items.map(({ r, nearest }) => `<div><b>🍞 ${r.bakery}</b> · ${fmtDist(nearest.dist)}</div>`).join("");
+      document.getElementById("clusterBody").innerHTML = c.items.map(({ r, nearest, vanPos }) => {
+        const d = distM(vanPos, c.latlng);
+        return `<div><b>🍞 ${r.bakery}</b> · ${fmtDist(d)} · ETA ${fmtClock(d / 9.7)} · Route ${fmtDist(nearest.dist)}</div>`;
+      }).join("");
       document.getElementById("clusterModal").classList.remove("hidden");
     }
 
@@ -1156,7 +1187,6 @@
         if (gpsWaveMarker) { map.removeLayer(gpsWaveMarker); gpsWaveMarker = null; gpsWaveSig = ""; }
         if (scheduleBadgeMarker) { map.removeLayer(scheduleBadgeMarker); scheduleBadgeMarker = null; }
         map.removeLayer(vehicleMarker); map.removeLayer(startMarker);
-        lastPinIconSig = "";
         syncCustomerPinMarkers(idleBellModeActive);
         rangeCircle.addTo(map);
       }
@@ -1176,7 +1206,7 @@
     function forcePullCloudNow() { document.getElementById("menuDrawer").classList.add("hidden"); refreshCustomer(true); }
     async function clearSavedRoutes() { document.getElementById("menuDrawer").classList.add("hidden"); state.routes = []; activeRouteId = null; localStorage.removeItem(STORAGE_KEY); refreshCustomer(true); }
     function stepRange(d) { state.rangeIdx = Math.max(0, Math.min(RANGE_STEPS.length - 1, state.rangeIdx + d)); document.getElementById("rangeLabel").textContent = `${(RANGE_STEPS[state.rangeIdx] / 1000).toFixed(1)} km`; refreshCustomer(true); }
-    function centerMe() { state.hasPin = false; map.removeLayer(pinMarker); lastPinIconSig = ""; syncCustomerPinMarkers(idleBellModeActive); map.setView(state.me, 15); refreshCustomer(true); }
+    function centerMe() { state.hasPin = false; map.removeLayer(pinMarker); syncCustomerPinMarkers(idleBellModeActive); map.setView(state.me, 15); refreshCustomer(true); }
     function toggleRun() { state.running = !state.running; document.getElementById("runBtn").textContent = state.running ? "▶ Live" : "❚❚ Pause"; }
     function toggleManualGo() { isMoving = !isMoving; document.getElementById("btnGoPause").textContent = isMoving ? "❚❚ Pause" : "▶ Go"; syncVendorOverlays(); }
     function triggerUturn() { simDir *= -1; showUiToast(simDir > 0 ? "↪ Forward" : "↩ Reverse"); }
@@ -1211,11 +1241,9 @@
         if (state.role !== "vendor") {
           state.pin = [e.latlng.lat, e.latlng.lng];
           state.hasPin = true;
-          lastPinIconSig = "";
           pinMarker.setLatLng(state.pin).addTo(map);
           rangeCircle.setLatLng(state.pin);
           refreshCustomer(true);
-          if (idleBellModeActive) openIdlePinAlarmModal();
         }
       });
       map.on("zoomend", () => refreshCustomer(false));
