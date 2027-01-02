@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.46 Tiger Paw Corner Orbit</title>
+  <title>ChoonPaan Radar — v4.47 Tiger Paw Corner Orbit</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -104,16 +104,16 @@
     }
     .start-now-orb.live-red { background: #dc2626; border-color: #fecaca; }
 
-    /* Tiger Paw v16: Raised into view, fixed corner anchor, --paw-scale ready, smooth orbit */
+    /* Tiger Paw v17: Sole hugs phone bottom-right corner, toes tightly tucked to sole */
     .tiger-paw-stage {
       --paw-scale: 1;
       --paw-fill: #090d16;
       position: fixed;
-      right: 8px;
-      bottom: 18px;
+      right: -28px;
+      bottom: -26px;
       z-index: 720;
-      width: calc(230px * var(--paw-scale));
-      height: calc(230px * var(--paw-scale));
+      width: calc(238px * var(--paw-scale));
+      height: calc(238px * var(--paw-scale));
       pointer-events: auto;
       touch-action: none;
       user-select: none;
@@ -129,7 +129,7 @@
       height: 100%;
       overflow: visible;
       transform: rotate(-45deg);
-      transform-origin: 50% 55%;
+      transform-origin: 68% 82%;
       filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.36));
     }
     .toe-shape {
@@ -154,7 +154,7 @@
     }
     .toe-letter {
       fill: #ffffff;
-      font-size: 44px;
+      font-size: 42px;
       font-weight: 900;
       text-anchor: middle;
       dominant-baseline: central;
@@ -162,12 +162,12 @@
     }
     .paw-sole-caption {
       position: absolute;
-      right: calc(74px * var(--paw-scale));
-      bottom: calc(74px * var(--paw-scale));
+      right: calc(44px * var(--paw-scale));
+      bottom: calc(42px * var(--paw-scale));
       color: #fde047;
       font-size: calc(10px * var(--paw-scale));
       font-weight: 900;
-      line-height: 1.05;
+      line-height: 1.08;
       text-align: center;
       pointer-events: none;
       text-shadow: 0 1px 4px rgba(0,0,0,0.95);
@@ -398,7 +398,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.46-paw-corner-orbit</span>
+      <span class="welcome-ver">v4.47-paw-corner-orbit</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -443,7 +443,7 @@
     <button class="menu-item" onclick="clearSavedRoutes()">🗑️ සියලු පාරවල් මකන්න</button>
   </div>
 
-  <!-- Sketch Vendor Controls + Tiger Paw v16 Raised Corner Orbit -->
+  <!-- Sketch Vendor Controls + Tiger Paw v17 Corner-Hugging Orbit -->
   <div class="sketch-dock hidden" id="sketchDock">
     <div class="left-pair">
       <button type="button" class="mode-orb" id="nextRoundOrb" onclick="onModeOrbClick('scheduled')">මීළඟ<br>වටය</button>
@@ -681,20 +681,20 @@
     }
 
     function buildClawPathV13(rx, ry, clawLen) {
-      const baseLeftX = -rx * 0.38, baseRightX = rx * 0.38, baseY = -ry + 16;
-      const tipX = rx * 0.80, tipY = baseY - clawLen;
-      return `M ${baseLeftX.toFixed(1)} ${baseY.toFixed(1)} C ${(baseLeftX + rx * 0.10).toFixed(1)} ${(baseY - clawLen * 0.56).toFixed(1)}, ${(tipX - rx * 0.30).toFixed(1)} ${(tipY + clawLen * 0.14).toFixed(1)}, ${tipX.toFixed(1)} ${tipY.toFixed(1)} C ${(tipX - rx * 0.28).toFixed(1)} ${(tipY + clawLen * 0.62).toFixed(1)}, ${(baseRightX - rx * 0.04).toFixed(1)} ${(baseY - clawLen * 0.24).toFixed(1)}, ${baseRightX.toFixed(1)} ${baseY.toFixed(1)} Z`;
+      const baseLeftX = -rx * 0.34, baseRightX = rx * 0.34, baseY = -ry + 12;
+      const tipX = rx * 0.65, tipY = baseY - clawLen;
+      return `M ${baseLeftX.toFixed(1)} ${baseY.toFixed(1)} C ${(baseLeftX + rx * 0.08).toFixed(1)} ${(baseY - clawLen * 0.56).toFixed(1)}, ${(tipX - rx * 0.24).toFixed(1)} ${(tipY + clawLen * 0.14).toFixed(1)}, ${tipX.toFixed(1)} ${tipY.toFixed(1)} C ${(tipX - rx * 0.22).toFixed(1)} ${(tipY + clawLen * 0.62).toFixed(1)}, ${(baseRightX - rx * 0.04).toFixed(1)} ${(baseY - clawLen * 0.24).toFixed(1)}, ${baseRightX.toFixed(1)} ${baseY.toFixed(1)} Z`;
     }
 
     function interpAngle(a, b, t) { return a + (b - a) * t; }
     function getSlotProfile(pos) {
       const anchors = [
-        { angle: -76, rx: 40, ry: 60, gap: 32, clawLen: 84,  opacity: 0.0, scale: 0.62 },
-        { angle: -44, rx: 50, ry: 76, gap: 38, clawLen: 106, opacity: 1.0, scale: 1.00 },
-        { angle: -15, rx: 68, ry: 90, gap: 38, clawLen: 128, opacity: 1.0, scale: 1.00 },
-        { angle:  15, rx: 68, ry: 90, gap: 38, clawLen: 128, opacity: 1.0, scale: 1.00 },
-        { angle:  44, rx: 50, ry: 76, gap: 38, clawLen: 106, opacity: 1.0, scale: 1.00 },
-        { angle:  78, rx: 40, ry: 60, gap: 32, clawLen: 84,  opacity: 0.0, scale: 0.62 }
+        { angle: -66, rx: 42, ry: 62, gap: 6,  clawLen: 66, opacity: 0.0, scale: 0.68 },
+        { angle: -38, rx: 52, ry: 74, gap: 8,  clawLen: 82, opacity: 1.0, scale: 0.98 },
+        { angle: -13, rx: 64, ry: 84, gap: 10, clawLen: 96, opacity: 1.0, scale: 1.00 },
+        { angle:  13, rx: 64, ry: 84, gap: 10, clawLen: 96, opacity: 1.0, scale: 1.00 },
+        { angle:  38, rx: 52, ry: 74, gap: 8,  clawLen: 82, opacity: 1.0, scale: 0.98 },
+        { angle:  66, rx: 42, ry: 62, gap: 6,  clawLen: 66, opacity: 0.0, scale: 0.68 }
       ];
       const clamped = Math.max(-0.2, Math.min(anchors.length - 1.2, pos + 1));
       const i0 = Math.floor(clamped), i1 = Math.min(anchors.length - 1, i0 + 1), t = clamped - i0;
@@ -715,7 +715,7 @@
       const toesLayer = document.getElementById("pawToesLayer");
       if (!soleLayer || !toesLayer) return;
 
-      const pawBaseRot = 0, cx = 400, cy = 610;
+      const pawBaseRot = 0, cx = 400, cy = 675;
       soleLayer.innerHTML = `<g transform="translate(${cx}, ${cy}) rotate(${pawBaseRot}) translate(${-cx}, ${-cy})"><path class="sole-shape" onclick="openAddRoadModeModal()" d="M348 524 L452 524 C492 524, 508 554, 530 582 C552 608, 594 622, 608 678 C624 744, 590 818, 524 838 C478 852, 444 812, 400 812 C356 812, 322 852, 276 838 C210 818, 176 744, 192 678 C206 622, 248 608, 270 582 C292 554, 308 524, 348 524 Z" /></g>`;
 
       const totalLetters = TOE_LETTERS.length;
@@ -736,8 +736,8 @@
 
         const totalAngle = pawBaseRot + prof.angle;
         const rad = (totalAngle - 90) * Math.PI / 180;
-        const rimDist = Math.abs(prof.angle) < 25 ? 248 : 235;
-        const toeCenterDist = rimDist + prof.gap + prof.ry;
+        const rimDist = Math.abs(prof.angle) < 22 ? 228 : 214;
+        const toeCenterDist = rimDist + prof.gap + prof.ry * 0.72;
         const tx = cx + Math.cos(rad) * toeCenterDist;
         const ty = cy + Math.sin(rad) * toeCenterDist;
         const scaleX = prof.angle < 0 ? 1 : -1;
