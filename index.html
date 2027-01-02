@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.26 Vendor Flow</title>
+  <title>ChoonPaan Radar — v4.27 Vendor Orb Firebase</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -11,6 +11,32 @@
       margin: 0; width: 100%; height: 100%; overflow: hidden;
       background: #e5e7eb; font-family: system-ui, "Noto Sans Sinhala", sans-serif;
     }
+
+    /* Welcome Screen */
+    .welcome-backdrop {
+      position: fixed; inset: 0; z-index: 1500;
+      background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(10px);
+      display: flex; align-items: center; justify-content: center; padding: 18px;
+    }
+    .welcome-card {
+      width: 100%; max-width: 360px; background: #0f172a; color: #fff;
+      border: 1px solid rgba(255,255,255,0.16); border-radius: 24px;
+      padding: 22px 20px; display: grid; gap: 12px;
+    }
+    .welcome-title { font-size: 20px; font-weight: 900; margin: 0; text-align: center; }
+    .welcome-ver {
+      justify-self: center; font-size: 10.5px; font-weight: 900;
+      color: #fde047; background: rgba(250, 204, 21, 0.14);
+      border: 1px solid rgba(250, 204, 21, 0.45); border-radius: 999px; padding: 3px 11px;
+    }
+    .welcome-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .welcome-btn {
+      border: 1.5px solid rgba(255,255,255,0.18); border-radius: 16px;
+      padding: 14px 10px; background: #1e293b; color: #fff;
+      font-weight: 900; font-size: 13px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    .welcome-btn.primary { background: #f59e0b; color: #0f172a; border-color: #fde047; }
 
     /* Telemetry */
     .telemetry-stack {
@@ -33,42 +59,46 @@
       font-size: 12px; font-weight: 900; cursor: pointer;
     }
 
-    /* Vendor Left Floating Switches (NO background card) */
-    .vendor-left-flow {
-      position: fixed; top: 76px; left: 10px; z-index: 680;
-      display: flex; flex-direction: column; gap: 7px;
-      max-width: 230px; pointer-events: none;
+    /* Vendor Left-Middle Big Start Orb (NO background box) */
+    .vendor-orb-wrap {
+      position: fixed; left: 12px; top: 50%; transform: translateY(-50%); z-index: 690;
+      display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+      pointer-events: none;
     }
-    .float-switch {
+    .start-orb {
       pointer-events: auto;
-      border: 1.5px solid rgba(15,23,42,0.35);
-      border-radius: 999px; padding: 8px 13px;
-      font-size: 12px; font-weight: 900; cursor: pointer;
-      color: #fff; background: rgba(15, 23, 42, 0.9);
-      box-shadow: 0 4px 12px rgba(0,0,0,0.22);
-      text-align: left; white-space: nowrap;
+      width: 116px; height: 116px; border-radius: 50%;
+      border: 3.5px solid #fff;
+      background: #16a34a; color: #fff;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.34);
+      font-size: 15px; font-weight: 900; line-height: 1.2;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 10px; cursor: pointer;
+      transition: transform 0.14s ease, background 0.18s ease;
     }
-    .float-switch.start-btn { background: #16a34a; border-color: #bbf7d0; }
-    .float-switch.pick-mode { background: #0f172a; color: #fde047; border-color: #fde047; }
-    .float-switch.live-badge { background: #dc2626; border-color: #fecaca; cursor: default; }
-    .float-switch.end-btn { background: #b91c1c; border-color: #fecaca; }
+    .start-orb:active { transform: scale(0.95); }
+    .start-orb.picking { background: #0f172a; color: #fde047; border-color: #fde047; font-size: 12px; }
+    .start-orb.ready { background: #f59e0b; color: #0f172a; border-color: #0f172a; font-size: 12px; }
+    .start-orb.live { background: #dc2626; color: #fff; border-color: #fecaca; font-size: 12px; }
+    .start-orb.end-orb { background: #b91c1c; color: #fff; border-color: #fecaca; font-size: 17px; }
+    .orb-sub { font-size: 9.5px; font-weight: 800; opacity: 0.92; margin-top: 3px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-    .route-switch-scroll {
+    .route-orb-scroll {
       pointer-events: auto;
       display: flex; flex-direction: column; gap: 6px;
-      max-height: 170px; overflow-y: auto; padding-right: 4px;
+      max-height: 175px; overflow-y: auto; padding-right: 4px;
       scrollbar-width: none;
     }
-    .route-switch-scroll::-webkit-scrollbar { display: none; }
-    .route-chip-switch {
-      border: 1.5px solid rgba(255,255,255,0.85);
+    .route-orb-scroll::-webkit-scrollbar { display: none; }
+    .route-pill-switch {
+      border: 1.5px solid rgba(255,255,255,0.9);
       border-radius: 999px; padding: 6px 12px;
       font-size: 11px; font-weight: 900; cursor: pointer;
-      color: #fff; background: rgba(30, 64, 175, 0.92);
-      box-shadow: 0 3px 10px rgba(0,0,0,0.22);
+      color: #fff; background: rgba(30, 64, 175, 0.94);
+      box-shadow: 0 3px 10px rgba(0,0,0,0.24);
       text-align: left; white-space: nowrap; flex-shrink: 0;
     }
-    .route-chip-switch.selected { background: #f59e0b; color: #0f172a; border-color: #0f172a; }
+    .route-pill-switch.selected { background: #fde047; color: #0f172a; border-color: #0f172a; }
 
     /* Center button (Google Maps style) */
     .gmaps-fab {
@@ -82,7 +112,7 @@
     /* Drawer & Modals */
     .menu-drawer {
       position: fixed; top: 48px; right: 10px; z-index: 840;
-      width: 220px; background: #fff; border-radius: 15px; padding: 7px;
+      width: 225px; background: #fff; border-radius: 15px; padding: 7px;
       display: grid; gap: 5px; box-shadow: 0 10px 25px rgba(0,0,0,0.25);
     }
     .menu-item {
@@ -152,10 +182,22 @@
   </style>
 </head>
 <body>
+  <!-- Welcome Screen -->
+  <div class="welcome-backdrop" id="welcomeScreen">
+    <div class="welcome-card">
+      <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
+      <span class="welcome-ver">v4.27-vendor-orb-firebase</span>
+      <div class="welcome-choice">
+        <button type="button" class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
+        <button type="button" class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
+      </div>
+    </div>
+  </div>
+
   <div id="map"></div>
 
   <div class="telemetry-stack" id="telemetryStack">
-    <div class="sync-pill" id="syncPill">Sync: Ready</div>
+    <div class="sync-pill" id="syncPill">Sync: Connecting...</div>
     <div class="gps-status-pill on" id="gpsStatusPill">📡 GPS ON</div>
     <div class="diag-pill" id="diagPill">VENDOR · IDLE</div>
   </div>
@@ -163,17 +205,19 @@
   <button type="button" class="top-menu-btn" onclick="toggleMenuDrawer()">☰</button>
 
   <div class="menu-drawer hidden" id="menuDrawer">
-    <button type="button" class="menu-item active-tab" onclick="setRole('vendor')">🚐 Vendor</button>
-    <button type="button" class="menu-item" onclick="addDemoRoute()">+ Demo ගමන් පථය</button>
+    <button type="button" class="menu-item active-tab" id="tabVendor" onclick="setRole('vendor')">🚐 Vendor</button>
+    <button type="button" class="menu-item" id="tabCustomer" onclick="setRole('customer')">🛒 Customer</button>
+    <button type="button" class="menu-item" onclick="openWelcomeScreen()">🏠 Welcome Screen</button>
+    <button type="button" class="menu-item" onclick="syncRoutesFromFirebase(true)">🔄 Reload Firebase Routes</button>
     <button type="button" class="menu-item" onclick="simulateReverseTurn()">↩️ ආපස්සට හැරවීම (Test)</button>
-    <button type="button" class="menu-item" onclick="resetVendorDemo()">🔄 Reset</button>
   </div>
 
-  <!-- Left floating switches (NO background container) -->
-  <div class="vendor-left-flow" id="vendorLeftFlow">
-    <button type="button" class="float-switch start-btn" id="startSwitchBtn" onclick="onStartSwitchClick()">Start</button>
-    <div class="route-switch-scroll hidden" id="routeSwitchScroll"></div>
-    <button type="button" class="float-switch end-btn" id="restartOrEndBtn" onclick="onRestartOrEndClick()">Restart</button>
+  <!-- Left-Middle Big Start Orb + Scrollable Route Names (NO Restart button) -->
+  <div class="vendor-orb-wrap" id="vendorOrbWrap">
+    <button type="button" class="start-orb" id="startOrbBtn" onclick="onStartOrbClick()">
+      <span>Start</span>
+    </button>
+    <div class="route-orb-scroll hidden" id="routeOrbScroll"></div>
   </div>
 
   <button type="button" class="gmaps-fab" onclick="centerMe()">📍</button>
@@ -208,21 +252,32 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script>
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBhCC2DKMTw9FG_XBE5VMsYbLKp6omyEC0",
+      authDomain: "choon-paan-admin.firebaseapp.com",
+      databaseURL: "https://choon-paan-admin-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "choon-paan-admin",
+      storageBucket: "choon-paan-admin.firebasestorage.app",
+      messagingSenderId: "177002296289",
+      appId: "1:177002296289:web:b5efea82c4a84ec12218a0",
+      measurementId: "G-TGGVS3B475"
+    };
+    const STORAGE_KEY = "choonpaan_shared_routes_v7";
     const START_POS = [7.2946, 80.4495];
-    const ROUTES_KEY = "choonpaan_vendor_flow_routes_v1";
 
     let map, vanMarker, routePolyline, scheduleCardMarker;
+    let fsDb = null;
+    let role = "vendor";
     let me = [...START_POS];
     let headingDeg = 45;
     let routes = [];
     let selectedRouteId = null;
     let phase = "idle"; // "idle" | "picking" | "ready" | "live"
     let timetableDay = "today";
-    let schedules = {
-      today: ["07:30", "15:30"],
-      tomorrow: ["07:30", "15:30"]
-    };
+    let schedules = { today: ["07:30", "15:30"], tomorrow: ["07:30", "15:30"] };
     let toastTimer = null;
 
     function showToast(msg) {
@@ -233,99 +288,117 @@
       toastTimer = setTimeout(() => el.classList.add("hidden"), 2300);
     }
 
-    function loadRoutes() {
+    function normalizeCoords(raw) {
+      let arr = raw;
+      if (typeof raw === "string") { try { arr = JSON.parse(raw); } catch { return []; } }
+      if (!Array.isArray(arr)) return [];
+      return arr.map(p => Array.isArray(p) ? [Number(p[0]), Number(p[1])] : null)
+        .filter(p => p && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    }
+
+    function loadLocalRoutes() {
       try {
-        const raw = localStorage.getItem(ROUTES_KEY);
-        if (raw) routes = JSON.parse(raw);
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length) {
+          routes = parsed.map((d, i) => ({
+            id: d.id || `local_${i}`,
+            name: (d.routeName || d.bakery || d.name || `පාර #${i + 1}`).trim(),
+            coords: normalizeCoords(d.coords ?? d.coordsJson)
+          })).filter(r => r.coords.length >= 2);
+        }
       } catch {}
-      if (!Array.isArray(routes) || !routes.length) {
-        routes = [
-          { id: "r1", name: "රඹුක්කන පාර", coords: [[7.2946,80.4495],[7.2962,80.4525],[7.2990,80.4550]] },
-          { id: "r2", name: "හතරලියද්ද පාර", coords: [[7.2946,80.4495],[7.2925,80.4470],[7.2900,80.4442]] },
-          { id: "r3", name: "කෑගල්ල පාර", coords: [[7.2946,80.4495],[7.2930,80.4518],[7.2908,80.4545]] }
-        ];
+    }
+
+    async function syncRoutesFromFirebase(showMsg = false) {
+      if (!window.firebase) return;
+      try {
+        if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+        fsDb = firebase.firestore();
+        fsDb.collection("choonpaan_routes").onSnapshot((snap) => {
+          const cloudRoutes = snap.docs.map((doc, i) => {
+            const d = doc.data() || {};
+            return {
+              id: doc.id,
+              name: (d.routeName || d.bakery || d.name || `පාර #${i + 1}`).trim(),
+              coords: normalizeCoords(d.coords ?? d.coordsJson)
+            };
+          }).filter(r => r.coords.length >= 2);
+
+          if (cloudRoutes.length) {
+            routes = cloudRoutes;
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(routes)); } catch {}
+          }
+          document.getElementById("syncPill").textContent = `Sync: Firebase (${routes.length})`;
+          if (phase === "picking" || phase === "ready") renderRouteSwitches();
+          if (showMsg) showToast(`🔄 Firebase පාරවල් ${routes.length}ක් load වුණා`);
+        }, () => {
+          document.getElementById("syncPill").textContent = `Sync: Local (${routes.length})`;
+        });
+      } catch {
+        document.getElementById("syncPill").textContent = `Sync: Local (${routes.length})`;
       }
     }
 
-    function saveRoutes() {
-      try { localStorage.setItem(ROUTES_KEY, JSON.stringify(routes)); } catch {}
-    }
-
-    function addDemoRoute() {
-      document.getElementById("menuDrawer").classList.add("hidden");
-      const n = routes.length + 1;
-      routes.push({
-        id: "r_" + Date.now(),
-        name: `ගමන් පථය ${n}`,
-        coords: [
-          [me[0], me[1]],
-          [me[0] + 0.002 * (n % 2 ? 1 : -1), me[1] + 0.0025],
-          [me[0] + 0.004 * (n % 2 ? 1 : -1), me[1] + 0.0045]
-        ]
-      });
-      saveRoutes();
-      if (phase === "picking") renderRouteSwitches();
-      showToast(`+ ගමන් පථය ${n} එක් කළා`);
-    }
-
     function renderRouteSwitches() {
-      const box = document.getElementById("routeSwitchScroll");
+      const box = document.getElementById("routeOrbScroll");
+      if (!routes.length) {
+        box.innerHTML = `<div class="route-pill-switch">Firebase පාරවල් හමු නොවීය</div>`;
+        return;
+      }
       box.innerHTML = routes.map((r, i) => `
-        <button type="button" class="route-chip-switch ${r.id === selectedRouteId ? "selected" : ""}"
+        <button type="button" class="route-pill-switch ${r.id === selectedRouteId ? "selected" : ""}"
           onclick="selectRouteSwitch('${r.id}')">
           ${i + 1}. ${r.name}
         </button>
       `).join("");
     }
 
-    function syncFlowUI() {
-      const startBtn = document.getElementById("startSwitchBtn");
-      const scrollBox = document.getElementById("routeSwitchScroll");
-      const endBtn = document.getElementById("restartOrEndBtn");
+    function syncOrbUI() {
+      const orb = document.getElementById("startOrbBtn");
+      const scrollBox = document.getElementById("routeOrbScroll");
       const diag = document.getElementById("diagPill");
-
-      startBtn.className = "float-switch";
-      scrollBox.classList.add("hidden");
-
       const picked = routes.find(r => r.id === selectedRouteId);
 
+      orb.className = "start-orb";
+      scrollBox.classList.add("hidden");
+
       if (phase === "idle") {
-        startBtn.textContent = "Start";
-        startBtn.classList.add("start-btn");
-        endBtn.textContent = "Restart";
+        orb.innerHTML = `<span>Start</span>`;
         diag.textContent = "VENDOR · IDLE";
       } else if (phase === "picking") {
-        startBtn.textContent = "ගමන් පථය තෝරන්න";
-        startBtn.classList.add("pick-mode");
+        orb.classList.add("picking");
+        orb.innerHTML = `<span>පාරක්<br>තෝරන්න</span>`;
         renderRouteSwitches();
         scrollBox.classList.remove("hidden");
-        endBtn.textContent = "Restart";
         diag.textContent = "VENDOR · PICK ROUTE";
       } else if (phase === "ready") {
-        startBtn.textContent = picked ? `Start · ${picked.name}` : "Start";
-        startBtn.classList.add("start-btn");
+        orb.classList.add("ready");
+        orb.innerHTML = `<span>Start</span><span class="orb-sub">${picked ? picked.name : ""}</span>`;
         renderRouteSwitches();
         scrollBox.classList.remove("hidden");
-        endBtn.textContent = "Restart";
         diag.textContent = "VENDOR · READY";
       } else if (phase === "live") {
-        startBtn.textContent = `● LIVE · ${picked ? picked.name : ""}`;
-        startBtn.classList.add("live-badge");
-        endBtn.textContent = "End";
+        orb.classList.add("end-orb");
+        orb.innerHTML = `<span>End</span><span class="orb-sub">${picked ? picked.name : "LIVE"}</span>`;
         diag.textContent = "VENDOR · LIVE";
       }
+      renderVan();
     }
 
-    function onStartSwitchClick() {
+    function onStartOrbClick() {
       if (phase === "idle") {
         phase = "picking";
-        syncFlowUI();
+        syncOrbUI();
       } else if (phase === "picking") {
-        showToast("පහළින් ගමන් පථයක් tap කරන්න");
+        showToast("පහළින් පාරේ නමක් tap කරන්න");
       } else if (phase === "ready") {
         phase = "live";
-        syncFlowUI();
+        syncOrbUI();
         showToast("🔴 Live ගමන ආරම්භ වුණා");
+      } else if (phase === "live") {
+        openEndTimetableModal();
       }
     }
 
@@ -336,19 +409,7 @@
       routePolyline.setLatLngs(r.coords).addTo(map);
       map.fitBounds(routePolyline.getBounds(), { padding: [50, 50] });
       phase = "ready";
-      syncFlowUI();
-    }
-
-    function onRestartOrEndClick() {
-      if (phase === "live") {
-        openEndTimetableModal();
-      } else {
-        phase = "idle";
-        selectedRouteId = null;
-        map.removeLayer(routePolyline);
-        syncFlowUI();
-        showToast("🔄 Reset");
-      }
+      syncOrbUI();
     }
 
     function openEndTimetableModal() {
@@ -391,11 +452,14 @@
       if (mode === "selling") {
         closeModals();
         phase = "live";
-        syncFlowUI();
+        syncOrbUI();
         showToast("🚐 යන ගමන් විකුණගෙන යනවා");
       } else {
+        closeModals();
         phase = "idle";
-        syncFlowUI();
+        selectedRouteId = null;
+        map.removeLayer(routePolyline);
+        syncOrbUI();
         showToast("⏹️ ගමන නැවතුණා");
       }
     }
@@ -414,7 +478,7 @@
       phase = "idle";
       selectedRouteId = null;
       map.removeLayer(routePolyline);
-      syncFlowUI();
+      syncOrbUI();
       showToast(`✅ ${label} Timetable Card Save වුණා`);
     }
 
@@ -440,17 +504,23 @@
       document.getElementById("menuDrawer").classList.toggle("hidden");
     }
 
-    function setRole() {
+    function openWelcomeScreen() {
       document.getElementById("menuDrawer").classList.add("hidden");
+      document.getElementById("welcomeScreen").classList.remove("hidden");
     }
 
-    function resetVendorDemo() {
+    function enterFromWelcome(pickedRole) {
+      document.getElementById("welcomeScreen").classList.add("hidden");
+      setRole(pickedRole);
+    }
+
+    function setRole(newRole) {
+      role = newRole;
       document.getElementById("menuDrawer").classList.add("hidden");
-      phase = "idle";
-      selectedRouteId = null;
-      map.removeLayer(routePolyline);
-      if (scheduleCardMarker) { map.removeLayer(scheduleCardMarker); scheduleCardMarker = null; }
-      syncFlowUI();
+      document.getElementById("tabVendor").classList.toggle("active-tab", role === "vendor");
+      document.getElementById("tabCustomer").classList.toggle("active-tab", role === "customer");
+      document.getElementById("vendorOrbWrap").classList.toggle("hidden", role !== "vendor");
+      document.getElementById("diagPill").textContent = role === "vendor" ? "VENDOR · IDLE" : "CUSTOMER · LIVE";
     }
 
     function centerMe() {
@@ -458,8 +528,9 @@
     }
 
     function renderVan() {
+      const color = phase === "live" ? "#dc2626" : "#16a34a";
       const html = `
-        <div class="gps-wave-wrap" style="--st-color:${phase === "live" ? "#dc2626" : "#16a34a"}">
+        <div class="gps-wave-wrap" style="--st-color:${color}">
           <div class="gps-wave-ring"></div><div class="gps-wave-ring"></div><div class="gps-wave-ring"></div>
           <div class="gps-heading-rot" style="transform:rotate(${headingDeg}deg)">
             <div class="gps-nose-arrow"></div>
@@ -475,7 +546,7 @@
     }
 
     function init() {
-      loadRoutes();
+      loadLocalRoutes();
       map = L.map("map", { zoomControl: false, attributionControl: false }).setView(me, 15);
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19 }).addTo(map);
       routePolyline = L.polyline([], { color: "#2563eb", weight: 5, opacity: 0.9 });
@@ -487,8 +558,9 @@
           renderVan();
         }, () => {}, { enableHighAccuracy: true, maximumAge: 2000 });
       }
+      syncRoutesFromFirebase(false);
       renderVan();
-      syncFlowUI();
+      syncOrbUI();
     }
     init();
   </script>
