@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.43 Mini Paw No Claws + Sole Center</title>
+  <title>ChoonPaan Radar — v4.44 Mini Paw No Claws + Sole Center</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -97,6 +97,10 @@
       overflow: hidden;
       --paw-fill: #0f172a;
     }
+    #nextRoundOrb {
+      width: 84px;
+      height: 88px;
+    }
     .mini-paw-btn.active-blue { --paw-fill: #2563eb; }
     .mini-paw-btn.active-grey { --paw-fill: #64748b; }
     .mini-paw-svg {
@@ -121,6 +125,11 @@
       text-align: center;
       pointer-events: none;
       text-shadow: 0 1px 2px rgba(0,0,0,0.7);
+    }
+    #nextRoundOrb .mini-paw-label {
+      width: 74px;
+      bottom: 14px;
+      font-size: 10px;
     }
 
     .start-now-orb {
@@ -457,7 +466,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.43-mini-paw-no-claws</span>
+      <span class="welcome-ver">v4.44-mini-paw-no-claws</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
