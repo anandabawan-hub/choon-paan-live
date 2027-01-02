@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.51 Clean Corner Paw</title>
+  <title>ChoonPaan Radar — v4.38 Tiger Paw v9</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -73,18 +73,18 @@
     }
     .range-box button { width: 22px; height: 22px; border-radius: 50%; border: 0; background: #0f172a; color: #fff; font-weight: 900; }
 
-    /* Sketch Vendor Controls */
+    /* Sketch Vendor Controls (NO background box) */
     .sketch-dock {
       position: fixed; left: 10px; right: 0; bottom: 0; z-index: 700;
-      display: flex; align-items: flex-end; justify-content: flex-start; gap: 10px;
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 6px;
       pointer-events: none;
     }
     .left-pair {
       display: flex; flex-direction: column; gap: 8px;
-      pointer-events: auto; margin-bottom: 18px;
+      pointer-events: auto; margin-bottom: 12px;
     }
     .mode-orb {
-      width: 60px; height: 60px; border-radius: 50%;
+      width: 66px; height: 66px; border-radius: 50%;
       border: 3px solid #fff; background: #334155; color: #fff;
       font-size: 10.5px; font-weight: 900; line-height: 1.15;
       display: grid; place-items: center; text-align: center; padding: 4px;
@@ -95,45 +95,89 @@
 
     .start-now-orb {
       pointer-events: auto;
-      width: 74px; height: 74px; border-radius: 50%;
+      width: 90px; height: 90px; border-radius: 50%;
       border: 3.5px solid #fff; background: #16a34a; color: #fff;
-      font-size: 11.5px; font-weight: 900; line-height: 1.15;
+      font-size: 13px; font-weight: 900; line-height: 1.15;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       text-align: center; cursor: pointer; box-shadow: 0 10px 24px rgba(0,0,0,0.36);
-      flex-shrink: 0; margin-bottom: 64px; margin-left: 8px;
+      flex-shrink: 0; margin-bottom: 14px;
     }
     .start-now-orb.live-red { background: #dc2626; border-color: #fecaca; }
 
-    /* Clean Corner Tiger Paw */
-    .corner-paw-btn {
-      --paw-fill: #090d16;
-      position: fixed;
-      right: 10px;
-      bottom: 12px;
-      z-index: 730;
-      width: 146px;
-      height: 162px;
-      padding: 0;
-      border: 0;
-      background: transparent;
-      cursor: pointer;
+    /* Tiger Paw v9 Angled to Bottom-Right Corner */
+    .tiger-paw-stage {
+      position: relative;
+      width: 228px;
+      height: 228px;
       pointer-events: auto;
-      filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.34));
-      transition: transform 0.14s ease;
+      touch-action: none;
+      user-select: none;
+      overflow: visible;
+      flex-shrink: 0;
+      --paw-fill: #0f172a;
+      --paw-stroke: #ffffff;
     }
-    .corner-paw-btn:active { transform: scale(0.95); }
-    .corner-paw-btn.tint-blue { --paw-fill: #1d4ed8; }
-    .corner-paw-btn.tint-grey { --paw-fill: #475569; }
-    .corner-paw-btn.tint-red  { --paw-fill: #b91c1c; }
-    .corner-paw-svg { width: 100%; height: 100%; overflow: visible; }
-    .corner-paw-svg .shape-fill { fill: var(--paw-fill); transition: fill 0.18s ease; }
-    .corner-paw-svg .toe-txt {
-      fill: #ffffff; font-size: 40px; font-weight: 900;
-      text-anchor: middle; dominant-baseline: central;
+    .tiger-paw-stage.tint-blue { --paw-fill: #1d4ed8; --paw-stroke: #dbeafe; }
+    .tiger-paw-stage.tint-grey { --paw-fill: #475569; --paw-stroke: #f1f5f9; }
+    .tiger-paw-stage.tint-red  { --paw-fill: #b91c1c; --paw-stroke: #fee2e2; }
+
+    .paw-exact-svg {
+      position: absolute;
+      right: -14px;
+      bottom: -14px;
+      width: 236px;
+      height: 256px;
+      transform: rotate(-45deg);
+      transform-origin: center;
+      overflow: visible;
+      filter: drop-shadow(0 6px 16px rgba(0,0,0,0.35));
     }
-    .corner-paw-svg .sole-txt {
-      fill: #fde047; font-size: 30px; font-weight: 900;
-      text-anchor: middle; dominant-baseline: central;
+    .toe-shape {
+      fill: var(--paw-fill);
+      stroke: var(--paw-stroke);
+      stroke-width: 7;
+      stroke-linejoin: round;
+      cursor: pointer;
+      transition: filter 0.15s ease;
+    }
+    .claw-shape {
+      fill: var(--paw-fill);
+      stroke: var(--paw-stroke);
+      stroke-width: 4;
+      stroke-linejoin: round;
+      pointer-events: none;
+    }
+    .sole-shape {
+      fill: var(--paw-fill);
+      stroke: var(--paw-stroke);
+      stroke-width: 9;
+      stroke-linejoin: round;
+      cursor: pointer;
+    }
+    .toe-group.selected .toe-shape {
+      fill: #f59e0b;
+      stroke: #fde047;
+      stroke-width: 11;
+    }
+    .toe-letter {
+      fill: #ffffff;
+      font-size: 56px;
+      font-weight: 900;
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+    }
+    .paw-sole-caption {
+      position: absolute;
+      right: 26px;
+      bottom: 24px;
+      color: #fde047;
+      font-size: 10.5px;
+      font-weight: 900;
+      line-height: 1.1;
+      text-align: center;
+      pointer-events: none;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.85);
     }
 
     /* Minimal Recording Bar */
@@ -312,7 +356,7 @@
     }
 
     .ui-toast {
-      position: fixed; left: 50%; bottom: 250px; transform: translateX(-50%); z-index: 1200;
+      position: fixed; left: 50%; bottom: 228px; transform: translateX(-50%); z-index: 1200;
       padding: 7px 13px; border-radius: 999px; background: rgba(15,23,42,0.95); color: #fff;
       font-size: 11px; font-weight: 800; white-space: nowrap;
     }
@@ -321,7 +365,7 @@
     .pin-wrap { position: relative; width: 24px; height: 24px; }
     .pin-core { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #f59e0b; border: 2px solid #0f172a; }
 
-    .gmaps-fab { position: fixed; right: 12px; bottom: 250px; z-index: 640; width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(15,23,42,0.2); background: #fff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,0.22); }
+    .gmaps-fab { position: fixed; right: 12px; bottom: 228px; z-index: 640; width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(15,23,42,0.2); background: #fff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,0.22); }
     .bottom-dock { position: fixed; left: 8px; right: 8px; bottom: 10px; z-index: 610; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; pointer-events: none; }
     .dock-col { min-width: 0; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
     .dock-col.empty { visibility: hidden; }
@@ -329,7 +373,7 @@
     .group-title { font-size: 9.5px; font-weight: 900; text-align: center; padding: 2px 6px; border-radius: 999px; background: rgba(255,255,255,0.92); }
     .dock-scroll { max-height: 112px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
     .node-card { background: rgba(255,255,255,0.94); border-radius: 11px; padding: 6px 7px; font-size: 9.5px; cursor: pointer; }
-    .menu-drawer { position: fixed; top: 96px; right: 12px; z-index: 950; width: 235px; background: #fff; border-radius: 15px; padding: 7px; display: grid; gap: 5px; box-shadow: 0 10px 25px rgba(0,0,0,0.25); }
+    .menu-drawer { position: fixed; top: 96px; right: 12px; z-index: 840; width: 235px; background: #fff; border-radius: 15px; padding: 7px; display: grid; gap: 5px; box-shadow: 0 10px 25px rgba(0,0,0,0.25); }
     .menu-item { width: 100%; border: 1px solid #e2e8f0; background: #fff; border-radius: 10px; padding: 7px 9px; font-size: 11.5px; font-weight: 800; text-align: left; cursor: pointer; }
     .menu-item.active-tab { background: #0f172a; color: #fff; }
     .modal { position: fixed; inset: 0; z-index: 1600; background: rgba(15,23,42,0.62); display: flex; align-items: center; justify-content: center; padding: 14px; }
@@ -361,7 +405,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.51-clean-corner-paw</span>
+      <span class="welcome-ver">v4.38-paw-v9</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -406,7 +450,7 @@
     <button class="menu-item" onclick="clearSavedRoutes()">🗑️ සියලු පාරවල් මකන්න</button>
   </div>
 
-  <!-- Sketch Vendor Controls -->
+  <!-- Sketch Vendor Controls + Tiger Paw v9 with a, b, c, d & scroll/tap -->
   <div class="sketch-dock hidden" id="sketchDock">
     <div class="left-pair">
       <button type="button" class="mode-orb" id="nextRoundOrb" onclick="onModeOrbClick('scheduled')">මීළඟ<br>වටය</button>
@@ -417,28 +461,12 @@
       <span>START</span>
       <span>NOW</span>
     </button>
+
+    <div class="tiger-paw-stage" id="tigerPawStage">
+      <svg class="paw-exact-svg" viewBox="0 0 800 920" id="pawExactSvg"></svg>
+      <div class="paw-sole-caption">ගමන්<br>පථය</div>
+    </div>
   </div>
-
-  <!-- Clean Corner Tiger Paw -->
-  <button type="button" class="corner-paw-btn hidden" id="cornerPawBtn" onclick="openAddRoadModeModal()" title="ගමන් පථය +">
-    <svg class="corner-paw-svg" viewBox="95 125 610 735">
-      <path class="shape-fill" d="M348 524 L452 524 C492 524, 508 554, 530 582 C552 608, 594 622, 608 678 C624 744, 590 818, 524 838 C478 852, 444 812, 400 812 C356 812, 322 852, 276 838 C210 818, 176 744, 192 678 C206 622, 248 608, 270 582 C292 554, 308 524, 348 524 Z" />
-      <text class="sole-txt" x="400" y="676">ගමන්</text>
-      <text class="sole-txt" x="400" y="716">පථය</text>
-
-      <path class="shape-fill" d="M126 392 C142 322, 186 290, 224 316 C252 336, 250 404, 226 462 C202 518, 160 538, 134 510 C114 488, 112 452, 126 392 Z" />
-      <text class="toe-txt" x="182" y="420">a</text>
-
-      <path class="shape-fill" d="M242 232 C264 152, 314 126, 352 162 C382 190, 378 274, 352 346 C326 416, 280 434, 252 398 C230 370, 224 300, 242 232 Z" />
-      <text class="toe-txt" x="302" y="286">b</text>
-
-      <path class="shape-fill" d="M448 162 C486 126, 536 152, 558 232 C576 300, 570 370, 548 398 C520 434, 474 416, 448 346 C422 274, 418 190, 448 162 Z" />
-      <text class="toe-txt" x="498" y="286">c</text>
-
-      <path class="shape-fill" d="M576 316 C614 290, 658 322, 674 392 C688 452, 686 488, 666 510 C640 538, 598 518, 574 462 C550 404, 548 336, 576 316 Z" />
-      <text class="toe-txt" x="618" y="420">d</text>
-    </svg>
-  </button>
 
   <button class="gmaps-fab" id="gmapsFab" onclick="centerMe()">📍</button>
   <div class="ui-toast hidden" id="uiToast"></div>
@@ -574,6 +602,7 @@
     ];
 
     const STATUS_COLORS = { idle: "#16a34a", approaching: "#dc2626", scheduled: "#2563eb", finished: "#64748b" };
+    const TOE_LETTERS = ["a", "b", "c", "d"];
 
     let fsDb = null, rtdb = null, fsEnabled = false, rtdbEnabled = false, totalDocsCount = 0, serverTimeOffsetMs = 0;
     const state = { role: "customer", me: [...START_POS], pin: [...START_POS], hasPin: false, rangeIdx: 4, running: true, alarms: {}, routes: [] };
@@ -583,6 +612,7 @@
     let pendingTimetableMode = "scheduled";
     let displayedRouteId = null;
     let displayedRouteColor = null;
+    let selectedToeIndex = -1;
 
     let vendorVanVisible = true, idleBellModeActive = false;
     let pendingBellCtx = null, selectedBellToneId = 1, pendingDetectorActive = false, audioCtx = null, detectorTimer = null;
@@ -630,15 +660,99 @@
       r.coords.forEach(p => { const d = distM(target, p); if (d < bestDist) { bestDist = d; bestPt = p; } });
       return { pt: bestPt, dist: bestDist };
     }
-    function showUiToast(text) { const el = document.getElementById("uiToast"); el.textContent = text; el.classList.remove("hidden"); clearTimeout(uiToastTimer); uiToastTimer = setTimeout(() => el.classList.add("hidden"), 2200); }
+    function showUiToast(text) { const el = document.getElementById("uiToast"); el.textContent = text; el.classList.remove("hidden"); clearTimeout(uiToastTimer); uiToastTimer = setTimeout(() => el.classList.add("hidden"), 2400); }
+
+    /* Tiger Paw v9 SVG builder with a, b, c, d & tap/scroll */
+    function buildClawPathV9(rx, ry, clawLen) {
+      const baseLeftX = -rx * 0.38;
+      const baseRightX = rx * 0.38;
+      const baseY = -ry + 16;
+      const tipX = rx * 0.80;
+      const tipY = baseY - clawLen;
+      const c1x = baseLeftX + rx * 0.10;
+      const c1y = baseY - clawLen * 0.56;
+      const c2x = tipX - rx * 0.30;
+      const c2y = tipY + clawLen * 0.14;
+      const c3x = tipX - rx * 0.28;
+      const c3y = tipY + clawLen * 0.62;
+      const c4x = baseRightX - rx * 0.04;
+      const c4y = baseY - clawLen * 0.24;
+      return `M ${baseLeftX.toFixed(1)} ${baseY.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${tipX.toFixed(1)} ${tipY.toFixed(1)} C ${c3x.toFixed(1)} ${c3y.toFixed(1)}, ${c4x.toFixed(1)} ${c4y.toFixed(1)}, ${baseRightX.toFixed(1)} ${baseY.toFixed(1)} Z`;
+    }
+
+    function renderTigerPawV9() {
+      const svg = document.getElementById("pawExactSvg");
+      if (!svg) return;
+      const cx = 400, cy = 768;
+      const toesSpec = [
+        { angle: -44, rx: 48, ry: 74, gap: 40, clawLen: 108, letter: "a" },
+        { angle: -15, rx: 68, ry: 90, gap: 40, clawLen: 130, letter: "b" },
+        { angle:  15, rx: 68, ry: 90, gap: 40, clawLen: 130, letter: "c" },
+        { angle:  44, rx: 48, ry: 74, gap: 40, clawLen: 108, letter: "d" }
+      ];
+      const sole = `<path class="sole-shape" onclick="openAddRoadModeModal()" d="M348 524 L452 524 C492 524, 508 554, 530 582 C552 608, 594 622, 608 678 C624 744, 590 818, 524 838 C478 852, 444 812, 400 812 C356 812, 322 852, 276 838 C210 818, 176 744, 192 678 C206 622, 248 608, 270 582 C292 554, 308 524, 348 524 Z" />`;
+      const toesHtml = toesSpec.map((t, idx) => {
+        const rad = (t.angle - 90) * Math.PI / 180;
+        const rimDist = t.angle === 0 ? 244 : (Math.abs(t.angle) < 25 ? 248 : 235);
+        const toeCenterDist = rimDist + t.gap + t.ry;
+        const tx = cx + Math.cos(rad) * toeCenterDist;
+        const ty = cy + Math.sin(rad) * toeCenterDist;
+        const scaleX = t.angle < 0 ? 1 : -1;
+        const clawD = buildClawPathV9(t.rx, t.ry, t.clawLen);
+        const toeD = `M 0 ${-t.ry} C ${t.rx * 0.85} ${-t.ry}, ${t.rx * 1.12} ${-t.ry * 0.50}, ${t.rx * 1.06} ${t.ry * 0.08} C ${t.rx * 1.00} ${t.ry * 0.66}, ${t.rx * 0.68} ${t.ry}, 0 ${t.ry} C ${-t.rx * 0.68} ${t.ry}, ${-t.rx * 1.00} ${t.ry * 0.66}, ${-t.rx * 1.06} ${t.ry * 0.08} C ${-t.rx * 1.12} ${-t.ry * 0.50}, ${-t.rx * 0.85} ${-t.ry}, 0 ${-t.ry} Z`;
+        const selCls = selectedToeIndex === idx ? "selected" : "";
+        return `<g class="toe-group ${selCls}" transform="translate(${tx.toFixed(1)}, ${ty.toFixed(1)}) rotate(${t.angle})" onclick="onPawToeTap(${idx})"><path class="toe-shape" d="${toeD}" /><g transform="scale(${scaleX}, 1)"><path class="claw-shape" d="${clawD}" /></g><text class="toe-letter" x="0" y="6" transform="rotate(${-t.angle})">${t.letter}</text></g>`;
+      }).join("");
+      svg.innerHTML = sole + toesHtml;
+    }
+
+    function onPawToeTap(idx) {
+      selectedToeIndex = idx;
+      renderTigerPawV9();
+      const letter = TOE_LETTERS[idx] || "a";
+      const match = state.routes.find(r => (r.routeName || "").toLowerCase() === letter);
+      if (match) {
+        displayedRouteId = match.id;
+        displayedRouteColor = STATUS_COLORS[vendorMode] || STATUS_COLORS.idle;
+        selectedRouteLine.setLatLngs(match.coords).setStyle({ color: displayedRouteColor, weight: 5, opacity: 0.9, dashArray: null }).addTo(map);
+        showUiToast(`🐾 "${letter}" පාර තේරුණා`);
+      } else {
+        openAddRoadModeModal(letter);
+      }
+    }
+
+    function setupPawScrollInteractivity() {
+      const stage = document.getElementById("tigerPawStage");
+      if (!stage || stage._scrollBound) return;
+      stage._scrollBound = true;
+      stage.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const step = e.deltaY > 0 ? 1 : -1;
+        selectedToeIndex = (selectedToeIndex < 0 ? 0 : selectedToeIndex + step + TOE_LETTERS.length) % TOE_LETTERS.length;
+        renderTigerPawV9();
+        showUiToast(`🐾 ඇඟිල්ල: ${TOE_LETTERS[selectedToeIndex]}`);
+      }, { passive: false });
+      let touchStartY = 0;
+      stage.addEventListener("touchstart", (e) => { if (e.touches.length) touchStartY = e.touches[0].clientY; }, { passive: true });
+      stage.addEventListener("touchend", (e) => {
+        const endY = e.changedTouches?.[0]?.clientY ?? touchStartY;
+        const dy = touchStartY - endY;
+        if (Math.abs(dy) > 22) {
+          const step = dy > 0 ? 1 : -1;
+          selectedToeIndex = (selectedToeIndex < 0 ? 0 : selectedToeIndex + step + TOE_LETTERS.length) % TOE_LETTERS.length;
+          renderTigerPawV9();
+          showUiToast(`🐾 ඇඟිල්ල: ${TOE_LETTERS[selectedToeIndex]}`);
+        }
+      }, { passive: true });
+    }
 
     function syncPawTint() {
-      const btn = document.getElementById("cornerPawBtn");
-      if (!btn) return;
-      btn.classList.remove("tint-blue", "tint-grey", "tint-red");
-      if (vendorMode === "scheduled") btn.classList.add("tint-blue");
-      else if (vendorMode === "finished") btn.classList.add("tint-grey");
-      else if (vendorMode === "approaching") btn.classList.add("tint-red");
+      const stage = document.getElementById("tigerPawStage");
+      if (!stage) return;
+      stage.classList.remove("tint-blue", "tint-grey", "tint-red");
+      if (vendorMode === "scheduled") stage.classList.add("tint-blue");
+      else if (vendorMode === "finished") stage.classList.add("tint-grey");
+      else if (vendorMode === "approaching") stage.classList.add("tint-red");
     }
 
     function clearDisplayedRouteLine() {
@@ -657,6 +771,7 @@
       document.getElementById("tomorrowOrb").className = "mode-orb" + (vendorMode === "finished" ? " active-grey" : "");
       document.getElementById("startNowOrb").className = "start-now-orb" + (vendorMode === "approaching" ? " live-red" : "");
       syncPawTint();
+      renderTigerPawV9();
     }
     function onStartNowClick() {
       if (vendorMode === "approaching") { resetVendorToIdleGreen("🟢 සජීවී කොළ පාටට ආවා"); }
@@ -694,9 +809,9 @@
       showUiToast(`✅ ${vendorMode === "finished" ? "හෙට (අළු)" : "අද (නිල්)"} Save වුණා`);
     }
 
-    function openAddRoadModeModal() {
+    function openAddRoadModeModal(presetName = "") {
       document.getElementById("menuDrawer").classList.add("hidden");
-      document.getElementById("newRoadNameInput").value = "";
+      document.getElementById("newRoadNameInput").value = presetName;
       document.getElementById("newRoadBakeryInput").value = "";
       document.getElementById("addRoadModeModal").classList.remove("hidden");
     }
@@ -704,12 +819,13 @@
       const routeName = document.getElementById("newRoadNameInput").value.trim(), bakery = document.getElementById("newRoadBakeryInput").value.trim() || "බේකරි";
       document.getElementById("addRoadModeModal").classList.add("hidden");
       if (mode === "manual") { manualMeta = { routeName, bakery }; startManualRouteMode(); }
-      else { recDraftMeta = { routeName, bakery }; isRecordingRoute = true; recordedCoords = [[...state.me]]; recLine.setLatLngs(recordedCoords).addTo(map); ["telemetryStack", "hudTop", "sketchDock", "cornerPawBtn"].forEach(id => document.getElementById(id).classList.add("hidden")); document.getElementById("recBar").classList.remove("hidden"); showUiToast("📡 Auto GPS Recording Started"); }
+      else { recDraftMeta = { routeName, bakery }; isRecordingRoute = true; recordedCoords = [[...state.me]]; recLine.setLatLngs(recordedCoords).addTo(map); ["telemetryStack", "hudTop", "sketchDock"].forEach(id => document.getElementById(id).classList.add("hidden")); document.getElementById("recBar").classList.remove("hidden"); showUiToast("📡 Auto GPS Recording Started"); }
     }
     function cancelRecordedRoute() { isRecordingRoute = false; recordedCoords = []; recDraftMeta = null; map.removeLayer(recLine); document.getElementById("recBar").classList.add("hidden"); ["telemetryStack", "hudTop"].forEach(id => document.getElementById(id).classList.remove("hidden")); applyRoleVisibility(); showUiToast("✕ Recording Cancelled"); }
     async function finishRecordedRoute() {
       const coords = recordedCoords.length >= 2 ? recordedCoords : [[...state.me], [state.me[0] + 0.0005, state.me[1] + 0.0005]];
-      const r = { id: "r_" + Date.now(), routeName: recDraftMeta?.routeName || "", bakery: recDraftMeta?.bakery || "බේකරි", name: "GPS Vendor", phone: "0770000000", slots: [], rounds: activeTimetable.rounds || [], statusMode: "idle", coords };
+      const fallbackLetter = selectedToeIndex >= 0 ? TOE_LETTERS[selectedToeIndex] : "";
+      const r = { id: "r_" + Date.now(), routeName: recDraftMeta?.routeName || fallbackLetter, bakery: recDraftMeta?.bakery || "බේකරි", name: "GPS Vendor", phone: "0770000000", slots: [], rounds: activeTimetable.rounds || [], statusMode: "idle", coords };
       buildMetrics(r); state.routes.push(r); isRecordingRoute = false; recordedCoords = []; recDraftMeta = null; map.removeLayer(recLine);
       document.getElementById("recBar").classList.add("hidden"); ["telemetryStack", "hudTop"].forEach(id => document.getElementById(id).classList.remove("hidden"));
       await writeRouteToCloud(r); syncSketchDockUI(); applyRoleVisibility(); showUiToast("✅ GPS පාර Save වුණා");
@@ -740,7 +856,7 @@
       if (scheduleBadgeMarker) { map.removeLayer(scheduleBadgeMarker); scheduleBadgeMarker = null; } clearDisplayedRouteLine();
       const startPt = [...state.me]; manualCoords = [startPt]; if (!manualLine) manualLine = L.polyline(manualCoords, { color: "#0284c7", weight: 6, opacity: 0.95 });
       manualLine.setLatLngs(manualCoords).addTo(map); syncManualStartDot(startPt); updateManualStats(); updateManualSpeedLabel();
-      ["telemetryStack", "hudTop", "sketchDock", "cornerPawBtn", "bottomDock", "gmapsFab", "menuDrawer"].forEach(id => document.getElementById(id).classList.add("hidden"));
+      ["telemetryStack", "hudTop", "sketchDock", "bottomDock", "gmapsFab", "menuDrawer"].forEach(id => document.getElementById(id).classList.add("hidden"));
       document.getElementById("manualTopStrip").classList.remove("hidden"); document.getElementById("manualPadDock").classList.remove("hidden");
       setupManualPadEvents(); map.setView(startPt, 17); fetchRoadSegmentAhead(startPt, manualHeadingDeg, true); startPadLoop();
     }
@@ -756,7 +872,8 @@
     function cancelManualRoute() { exitManualDrawingToVendorNormal(); }
     async function saveManualRoute() {
       const coords = manualCoords.length >= 2 ? manualCoords : [[...state.me], [state.me[0] + 0.0005, state.me[1] + 0.0005]];
-      const r = { id: "r_" + Date.now(), routeName: manualMeta?.routeName || "", bakery: manualMeta?.bakery || "බේකරි", name: "Road Vendor", phone: "0770000000", slots: [], rounds: activeTimetable.rounds || [], statusMode: "idle", coords };
+      const fallbackLetter = selectedToeIndex >= 0 ? TOE_LETTERS[selectedToeIndex] : "";
+      const r = { id: "r_" + Date.now(), routeName: manualMeta?.routeName || fallbackLetter, bakery: manualMeta?.bakery || "බේකරි", name: "Road Vendor", phone: "0770000000", slots: [], rounds: activeTimetable.rounds || [], statusMode: "idle", coords };
       buildMetrics(r); state.routes.push(r); await writeRouteToCloud(r); syncSketchDockUI(); exitManualDrawingToVendorNormal(); showUiToast("✅ පාර Save වුණා");
     }
     function setPadKnob(dx, dy) { const knob = document.getElementById("dpadKnob"); if (knob) knob.style.transform = `translate(${dx}px, ${dy}px)`; }
@@ -1033,10 +1150,7 @@
     function applyRoleVisibility() {
       const isV = state.role === "vendor";
       document.getElementById("customerHudGroup").style.display = isV ? "none" : "flex"; document.getElementById("vendorHudGroup").style.display = isV ? "flex" : "none";
-      const hidePaw = !isV || isRecordingRoute || isManualDrawing;
-      document.getElementById("sketchDock").classList.toggle("hidden", hidePaw);
-      document.getElementById("cornerPawBtn").classList.toggle("hidden", hidePaw);
-      document.getElementById("bottomDock").classList.toggle("hidden", isV || isManualDrawing);
+      document.getElementById("sketchDock").classList.toggle("hidden", !isV || isRecordingRoute || isManualDrawing); document.getElementById("bottomDock").classList.toggle("hidden", isV || isManualDrawing);
       syncSketchDockUI();
       if (isV) {
         if (meMarker) map.removeLayer(meMarker); if (pinMarker) map.removeLayer(pinMarker);
@@ -1068,7 +1182,8 @@
 
     function initMap() {
       loadAlarmsStorage();
-      try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) { state.routes = JSON.parse(raw); state.routes.forEach(buildMetrics); } } catch {}
+      renderTigerPawV9();
+      setupPawScrollInteractivity();
       map = L.map("map", { zoomControl: false, attributionControl: false }).setView(state.me, 15);
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19 }).addTo(map);
       selectedRouteLine = L.polyline([], { color: "#16a34a", weight: 5, opacity: 0.9 });
@@ -1082,6 +1197,7 @@
       });
       map.on("zoomend", () => refreshCustomer(false));
       attachCompassListeners();
+      try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) { state.routes = JSON.parse(raw); state.routes.forEach(buildMetrics); } } catch {}
       initFirestoreSync(); startAutoGps(); applyRoleVisibility(); runDetectorLoop();
       setInterval(() => { if (state.running && state.role === "customer" && !isManualDrawing) refreshCustomer(false); }, 1000);
     }
