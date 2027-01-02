@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.42 Exact Mini Paw Copy</title>
+  <title>ChoonPaan Radar — v4.43 Mini Paw No Claws + Sole Center</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -84,7 +84,7 @@
       pointer-events: auto; margin-bottom: 12px;
     }
 
-    /* Exact copy of the big tiger paw, scaled down & static (no orbit) */
+    /* Exact copy of the big tiger paw (no claws, no orbit), label centered on sole */
     .mini-paw-btn {
       position: relative;
       width: 72px;
@@ -93,8 +93,7 @@
       background: transparent;
       padding: 0;
       cursor: pointer;
-      display: grid;
-      place-items: center;
+      display: block;
       overflow: hidden;
       --paw-fill: #0f172a;
     }
@@ -109,16 +108,19 @@
       pointer-events: none;
     }
     .mini-paw-label {
-      position: relative;
+      position: absolute;
+      left: 50%;
+      bottom: 12px;
+      transform: translateX(-50%);
       z-index: 2;
-      margin-top: 12px;
+      width: 64px;
       color: #ffffff;
-      font-size: 9.5px;
+      font-size: 9.2px;
       font-weight: 900;
-      line-height: 1.05;
+      line-height: 1.06;
       text-align: center;
       pointer-events: none;
-      text-shadow: 0 1px 2px rgba(0,0,0,0.65);
+      text-shadow: 0 1px 2px rgba(0,0,0,0.7);
     }
 
     .start-now-orb {
@@ -455,7 +457,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.42-exact-mini-paw</span>
+      <span class="welcome-ver">v4.43-mini-paw-no-claws</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -500,7 +502,7 @@
     <button class="menu-item" onclick="clearSavedRoutes()">🗑️ සියලු පාරවල් මකන්න</button>
   </div>
 
-  <!-- Sketch Vendor Controls + Exact Mini Tiger Paw Copies + Big Tiger Paw -->
+  <!-- Sketch Vendor Controls + Mini Tiger Paws (No Claws) + Big Tiger Paw -->
   <div class="sketch-dock hidden" id="sketchDock">
     <div class="left-pair">
       <button type="button" class="mini-paw-btn" id="nextRoundOrb" onclick="onModeOrbClick('scheduled')" aria-label="මීළඟ වටය">
@@ -749,7 +751,7 @@
       return `M ${baseLeftX.toFixed(1)} ${baseY.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${tipX.toFixed(1)} ${tipY.toFixed(1)} C ${c3x.toFixed(1)} ${c3y.toFixed(1)}, ${c4x.toFixed(1)} ${c4y.toFixed(1)}, ${baseRightX.toFixed(1)} ${baseY.toFixed(1)} Z`;
     }
 
-    function buildTigerPawMarkup({ orbitDeg = 0, interactive = true, showLabels = true, selectedIdx = -1, soleOnClick = "" }) {
+    function buildTigerPawMarkup({ orbitDeg = 0, interactive = true, includeClaws = true, showLabels = true, selectedIdx = -1, soleOnClick = "" }) {
       const cx = 400, cy = 768;
       const baseAngles = [-44, -15, 15, 44];
       const toeGeom = [
@@ -777,9 +779,10 @@
         const toeD = `M 0 ${-geom.ry} C ${geom.rx * 0.85} ${-geom.ry}, ${geom.rx * 1.12} ${-geom.ry * 0.50}, ${geom.rx * 1.06} ${geom.ry * 0.08} C ${geom.rx * 1.00} ${geom.ry * 0.66}, ${geom.rx * 0.68} ${geom.ry}, 0 ${geom.ry} C ${-geom.rx * 0.68} ${geom.ry}, ${-geom.rx * 1.00} ${geom.ry * 0.66}, ${-geom.rx * 1.06} ${geom.ry * 0.08} C ${-geom.rx * 1.12} ${-geom.ry * 0.50}, ${-geom.rx * 0.85} ${-geom.ry}, 0 ${-geom.ry} Z`;
         const selCls = idx === selectedIdx ? "selected" : "";
         const clickAttr = interactive ? `onclick="onPawToeTap(${idx})"` : "";
+        const clawSvg = includeClaws ? `<g transform="scale(${scaleX}, 1)"><path class="claw-shape" d="${clawD}" /></g>` : "";
         const fontSize = item.label.length <= 2 ? 54 : (item.label.length <= 6 ? 26 : 20);
         const labelSvg = showLabels ? `<text class="toe-letter" style="font-size:${fontSize}px" x="0" y="6" transform="rotate(${(-angle).toFixed(1)})">${item.label}</text>` : "";
-        return `<g class="toe-group ${selCls}" transform="translate(${tx.toFixed(1)}, ${ty.toFixed(1)}) rotate(${angle.toFixed(1)})" ${clickAttr}><path class="toe-shape" d="${toeD}" /><g transform="scale(${scaleX}, 1)"><path class="claw-shape" d="${clawD}" /></g>${labelSvg}</g>`;
+        return `<g class="toe-group ${selCls}" transform="translate(${tx.toFixed(1)}, ${ty.toFixed(1)}) rotate(${angle.toFixed(1)})" ${clickAttr}><path class="toe-shape" d="${toeD}" />${clawSvg}${labelSvg}</g>`;
       }).join("");
       return sole + toesHtml;
     }
@@ -790,6 +793,7 @@
         svg.innerHTML = buildTigerPawMarkup({
           orbitDeg: pawOrbitAngleDeg,
           interactive: true,
+          includeClaws: true,
           showLabels: true,
           selectedIdx: selectedToeIndex,
           soleOnClick: "openAddRoadModeModal()"
@@ -800,6 +804,7 @@
         miniNext.innerHTML = buildTigerPawMarkup({
           orbitDeg: 0,
           interactive: false,
+          includeClaws: false,
           showLabels: false,
           selectedIdx: -1
         });
@@ -809,6 +814,7 @@
         miniTomorrow.innerHTML = buildTigerPawMarkup({
           orbitDeg: 0,
           interactive: false,
+          includeClaws: false,
           showLabels: false,
           selectedIdx: -1
         });
