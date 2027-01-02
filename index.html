@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.32 Footprint & Sync</title>
+  <title>ChoonPaan Radar — v4.33 Tiger Paw</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -75,11 +75,14 @@
 
     /* Sketch Vendor Controls (NO background box) */
     .sketch-dock {
-      position: fixed; left: 10px; right: 10px; bottom: 12px; z-index: 700;
+      position: fixed; left: 10px; right: 0; bottom: 0; z-index: 700;
       display: flex; align-items: flex-end; justify-content: space-between; gap: 6px;
       pointer-events: none;
     }
-    .left-pair { display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+    .left-pair {
+      display: flex; flex-direction: column; gap: 8px;
+      pointer-events: auto; margin-bottom: 12px;
+    }
     .mode-orb {
       width: 66px; height: 66px; border-radius: 50%;
       border: 3px solid #fff; background: #334155; color: #fff;
@@ -92,89 +95,111 @@
 
     .start-now-orb {
       pointer-events: auto;
-      width: 98px; height: 98px; border-radius: 50%;
+      width: 96px; height: 96px; border-radius: 50%;
       border: 3.5px solid #fff; background: #16a34a; color: #fff;
       font-size: 13.5px; font-weight: 900; line-height: 1.15;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       text-align: center; cursor: pointer; box-shadow: 0 10px 24px rgba(0,0,0,0.36);
-      flex-shrink: 0;
+      flex-shrink: 0; margin-bottom: 14px;
     }
     .start-now-orb.live-red { background: #dc2626; border-color: #fecaca; }
 
-    /* Footprint (Sole + Toes) Route Selector */
-    .footprint-wrap {
+    /* Tiger Paw Radial Scroll Widget (Bottom Right Corner) */
+    .tiger-paw-stage {
+      position: relative;
+      width: 175px;
+      height: 175px;
       pointer-events: auto;
-      width: 196px;
-      max-width: 52vw;
+      touch-action: none;
+      user-select: none;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .paw-sole-btn {
+      position: absolute;
+      right: 12px;
+      bottom: 10px;
+      width: 82px;
+      height: 82px;
+      border-radius: 50%;
+      border: 3.5px solid #fff;
+      background: #0f172a;
+      color: #fde047;
+      font-size: 11px;
+      font-weight: 900;
+      line-height: 1.18;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 5px;
+      justify-content: center;
+      text-align: center;
+      cursor: pointer;
+      box-shadow: 0 8px 22px rgba(0,0,0,0.42);
+      z-index: 4;
     }
-    .toes-scroll {
-      width: 100%;
-      display: flex;
-      align-items: flex-end;
-      gap: 6px;
-      overflow-x: auto;
-      overflow-y: visible;
-      padding: 18px 8px 6px 8px;
-      scrollbar-width: none;
-      -webkit-overflow-scrolling: touch;
-      scroll-snap-type: x proximity;
+    .paw-toes-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 3;
     }
-    .toes-scroll::-webkit-scrollbar { display: none; }
-    .toe-orb {
-      flex: 0 0 auto;
-      min-width: 40px;
-      height: 40px;
-      padding: 0 9px;
-      border-radius: 999px;
+    .paw-toe {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      margin: -22px 0 0 -22px;
+      border-radius: 50%;
       border: 2.5px solid #fff;
       background: #1e293b;
       color: #fff;
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 900;
       cursor: pointer;
-      box-shadow: 0 5px 14px rgba(0,0,0,0.28);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      white-space: nowrap;
-      scroll-snap-align: center;
-      transition: transform 0.14s ease;
-    }
-    .toe-orb:nth-child(4n+1) { transform: translateY(6px); }
-    .toe-orb:nth-child(4n+2) { transform: translateY(-4px); }
-    .toe-orb:nth-child(4n+3) { transform: translateY(-10px); }
-    .toe-orb:nth-child(4n+4) { transform: translateY(-2px); }
-    .toe-orb.tint-blue { background: #2563eb; }
-    .toe-orb.tint-grey { background: #64748b; }
-    .toe-orb.tint-red { background: #dc2626; }
-    .toe-orb.picked {
-      outline: 3px solid #fde047;
-      transform: translateY(-15px) scale(1.06) !important;
-    }
-
-    .sole-pad-btn {
-      width: 100%;
-      border: 2.5px solid #fff;
-      border-radius: 26px 26px 34px 34px;
-      padding: 9px 14px;
-      background: #0f172a;
-      color: #fde047;
-      font-size: 11.5px;
-      font-weight: 900;
-      cursor: pointer;
-      box-shadow: 0 7px 18px rgba(0,0,0,0.34);
+      pointer-events: auto;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
-      letter-spacing: 0.2px;
+      text-align: center;
+      padding: 2px;
+      box-shadow: 0 5px 14px rgba(0,0,0,0.34);
+      line-height: 1.05;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      transition: background 0.15s ease, outline 0.15s ease;
+    }
+    /* Tiger Claw on top of each toe */
+    .paw-toe::before {
+      content: "";
+      position: absolute;
+      top: -11px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-bottom: 12px solid #0f172a;
+      filter: drop-shadow(0 -1px 0 #fff);
+      pointer-events: none;
+    }
+    .paw-toe.tint-blue { background: #2563eb; border-color: #bfdbfe; }
+    .paw-toe.tint-grey { background: #64748b; border-color: #e2e8f0; }
+    .paw-toe.tint-red { background: #dc2626; border-color: #fecaca; }
+    .paw-toe.picked {
+      outline: 3.5px solid #fde047;
+      box-shadow: 0 0 0 2px #0f172a, 0 6px 18px rgba(0,0,0,0.45);
+      z-index: 6;
+    }
+    .paw-toe-text {
+      display: block;
+      max-width: 38px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
-    /* Minimal Recording Controls */
+    /* Minimal Recording Bar */
     .rec-bar {
       position: fixed; left: 16px; right: 16px; bottom: 22px; z-index: 1100;
       display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
@@ -355,7 +380,7 @@
     }
 
     .ui-toast {
-      position: fixed; left: 50%; bottom: 185px; transform: translateX(-50%); z-index: 1200;
+      position: fixed; left: 50%; bottom: 188px; transform: translateX(-50%); z-index: 1200;
       padding: 7px 13px; border-radius: 999px; background: rgba(15,23,42,0.95); color: #fff;
       font-size: 11px; font-weight: 800; white-space: nowrap;
     }
@@ -364,7 +389,7 @@
     .pin-wrap { position: relative; width: 24px; height: 24px; }
     .pin-core { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #f59e0b; border: 2px solid #0f172a; }
 
-    .gmaps-fab { position: fixed; right: 12px; bottom: 175px; z-index: 640; width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(15,23,42,0.2); background: #fff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,0.22); }
+    .gmaps-fab { position: fixed; right: 12px; bottom: 186px; z-index: 640; width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(15,23,42,0.2); background: #fff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,0.22); }
     .bottom-dock { position: fixed; left: 8px; right: 8px; bottom: 10px; z-index: 610; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; pointer-events: none; }
     .dock-col { min-width: 0; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
     .dock-col.empty { visibility: hidden; }
@@ -404,7 +429,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.32-footprint-sync</span>
+      <span class="welcome-ver">v4.33-tiger-paw</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -444,12 +469,12 @@
     <button class="menu-item" id="tabVendor" onclick="setRole('vendor')">Vendor</button>
     <button class="menu-item" onclick="openWelcomeScreen()">🏠 Welcome Screen</button>
     <button class="menu-item" onclick="forcePullCloudNow()">🔄 Force Sync</button>
-    <button class="menu-item" onclick="openAddRoadModeModal()">🦶 ගමන් පථය +</button>
+    <button class="menu-item" onclick="openAddRoadModeModal()">🐾 ගමන් පථය +</button>
     <button class="menu-item" onclick="simulateReverseTurn()">↩️ ආපස්සට හැරවීම (Test)</button>
     <button class="menu-item" onclick="clearSavedRoutes()">🗑️ සියලු පාරවල් මකන්න</button>
   </div>
 
-  <!-- Sketch Vendor Controls + Footprint Route Selector -->
+  <!-- Sketch Vendor Controls + Tiger Paw Radial Scroll -->
   <div class="sketch-dock hidden" id="sketchDock">
     <div class="left-pair">
       <button type="button" class="mode-orb" id="nextRoundOrb" onclick="onModeOrbClick('scheduled')">මීළඟ<br>වටය</button>
@@ -461,9 +486,12 @@
       <span>NOW</span>
     </button>
 
-    <div class="footprint-wrap">
-      <div class="toes-scroll" id="toesScroll"></div>
-      <button type="button" class="sole-pad-btn" onclick="openAddRoadModeModal()">🦶 ගමන් පථය +</button>
+    <div class="tiger-paw-stage" id="tigerPawStage">
+      <div class="paw-toes-layer" id="pawToesLayer"></div>
+      <button type="button" class="paw-sole-btn" onclick="openAddRoadModeModal()">
+        <span>ගමන්</span>
+        <span>පථය</span>
+      </button>
     </div>
   </div>
 
@@ -525,8 +553,8 @@
   <!-- Add Road Mode Popup -->
   <div class="modal hidden" id="addRoadModeModal">
     <div class="modal-card">
-      <strong>🦶 ගමන් පථය + (Mode තෝරන්න)</strong>
-      <input id="newRoadNameInput" placeholder="පාරේ නම (හිස්ව තැබුවොත් අංකය වැටේ)" />
+      <strong>🐾 ගමන් පථය + (Mode තෝරන්න)</strong>
+      <input id="newRoadNameInput" placeholder="පාරේ නම (හිස්ව තැබුවොත් A/B/C/D වැටේ)" />
       <input id="newRoadBakeryInput" placeholder="බේකරයේ නම" />
       <button type="button" class="choice-opt primary" onclick="chooseNewRoadMode('auto')">📡 Auto Mode (GPS Start / End)</button>
       <button type="button" class="choice-opt" onclick="chooseNewRoadMode('manual')">🎮 Manual Mode (Dot Drag Road Cruise)</button>
@@ -583,6 +611,7 @@
     const START_POS = [7.2946, 80.4495];
     const RANGE_STEPS = [0, 500, 1000, 1500, 2000, 3000, 5000, 7500, 10000];
     const IDLE_GPS_MAX_AGE_MS = 45000, DEFAULT_ALARM_METERS = 250;
+    const FALLBACK_LABELS = ["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p"];
 
     const BELL_TONES = [
       {
@@ -611,6 +640,10 @@
     let pendingTimetableMode = "scheduled";
     let displayedRouteId = null;
     let displayedRouteColor = null;
+
+    // Tiger Paw Radial Scroll State
+    let pawScrollAngleDeg = 0; // offset in degrees to spin toes around the sole
+    let pawDragStartX = null, pawDragStartAngle = 0, pawMoved = false;
 
     let vendorVanVisible = true, idleBellModeActive = false;
     let pendingBellCtx = null, selectedBellToneId = 1, pendingDetectorActive = false, audioCtx = null, detectorTimer = null;
@@ -661,7 +694,89 @@
     }
     function showUiToast(text) { const el = document.getElementById("uiToast"); el.textContent = text; el.classList.remove("hidden"); clearTimeout(uiToastTimer); uiToastTimer = setTimeout(() => el.classList.add("hidden"), 2400); }
 
-    /* Sketch UI & Footprint Toes */
+    /* Tiger Paw Radial Rendering & Gestures */
+    function getPawItems() {
+      const items = state.routes.map((r, i) => {
+        const nm = (r.routeName || "").trim();
+        return {
+          idx: i,
+          route: r,
+          label: nm ? nm : (FALLBACK_LABELS[i] || `r${i + 1}`),
+          isReal: true
+        };
+      });
+      // Ensure at least 4 toes (a, b, c, d) always appear like a tiger paw
+      while (items.length < 4) {
+        const idx = items.length;
+        items.push({ idx, route: null, label: FALLBACK_LABELS[idx] || String(idx + 1), isReal: false });
+      }
+      return items;
+    }
+
+    function renderTigerPawToes() {
+      const layer = document.getElementById("pawToesLayer");
+      if (!layer) return;
+      const items = getPawItems();
+      const tintCls = vendorMode === "scheduled" ? "tint-blue" : (vendorMode === "finished" ? "tint-grey" : (vendorMode === "approaching" ? "tint-red" : ""));
+
+      // Center of the sole button inside 175x175 stage:
+      // right: 12px, bottom: 10px, width: 82px, height: 82px
+      const cx = 175 - 12 - 41; // 122
+      const cy = 175 - 10 - 41; // 124
+      const radius = 70;
+      const stepDeg = 38;
+      // Base angles fan from left-bottom (190°) -> up-left (228°) -> up (266°) -> right edge peek (304°)
+      const baseStartDeg = 186;
+
+      // Clamp scroll angle so user can scroll through all toes
+      const maxAngle = Math.max(0, (items.length - 3) * stepDeg);
+      if (pawScrollAngleDeg < 0) pawScrollAngleDeg = 0;
+      if (pawScrollAngleDeg > maxAngle) pawScrollAngleDeg = maxAngle;
+
+      layer.innerHTML = items.map((item, i) => {
+        const angleDeg = baseStartDeg + i * stepDeg - pawScrollAngleDeg;
+        const rad = angleDeg * Math.PI / 180;
+        const x = cx + Math.cos(rad) * radius;
+        const y = cy + Math.sin(rad) * radius;
+        const rot = angleDeg + 90; // points claw outward away from sole
+        const picked = item.route && item.route.id === displayedRouteId ? "picked" : "";
+        return `<button type="button"
+          class="paw-toe ${tintCls} ${picked}"
+          style="left:${x.toFixed(1)}px; top:${y.toFixed(1)}px; transform: rotate(${rot.toFixed(1)}deg);"
+          title="${item.route?.routeName || item.label}"
+          onclick="if(!pawMoved){ onRoadOrbClick(${item.idx}); }"
+        ><span class="paw-toe-text" style="transform: rotate(${(-rot).toFixed(1)}deg);">${item.label}</span></button>`;
+      }).join("");
+    }
+
+    function bindTigerPawScroll() {
+      const stage = document.getElementById("tigerPawStage");
+      if (!stage || stage._pawBound) return;
+      stage._pawBound = true;
+
+      stage.addEventListener("pointerdown", (e) => {
+        pawDragStartX = e.clientX;
+        pawDragStartAngle = pawScrollAngleDeg;
+        pawMoved = false;
+      });
+      stage.addEventListener("pointermove", (e) => {
+        if (pawDragStartX === null) return;
+        const dx = e.clientX - pawDragStartX;
+        if (Math.abs(dx) > 6) pawMoved = true;
+        pawScrollAngleDeg = pawDragStartAngle - dx * 0.7;
+        renderTigerPawToes();
+      });
+      const end = () => { pawDragStartX = null; setTimeout(() => { pawMoved = false; }, 60); };
+      stage.addEventListener("pointerup", end);
+      stage.addEventListener("pointercancel", end);
+      stage.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        pawScrollAngleDeg += (e.deltaY + e.deltaX) * 0.3;
+        renderTigerPawToes();
+      }, { passive: false });
+    }
+
+    /* Sketch UI & Vendor Logic */
     function clearDisplayedRouteLine() {
       displayedRouteId = null;
       displayedRouteColor = null;
@@ -680,26 +795,6 @@
       publishLiveGpsToCloud(null, state.me, currentHeadingDeg, 5, true, "gps");
       showUiToast(msg);
     }
-    function getToeLabel(r, idx) {
-      const custom = (r?.routeName || "").trim();
-      if (custom) return custom.length > 9 ? custom.slice(0, 9) + "…" : custom;
-      return String(idx + 1);
-    }
-    function renderFootprintToes() {
-      const box = document.getElementById("toesScroll");
-      if (!box) return;
-      const tintCls = vendorMode === "scheduled" ? "tint-blue" : (vendorMode === "finished" ? "tint-grey" : (vendorMode === "approaching" ? "tint-red" : ""));
-      if (!state.routes.length) {
-        box.innerHTML = `<button type="button" class="toe-orb ${tintCls}" onclick="openAddRoadModeModal()">+</button>`;
-        return;
-      }
-      box.innerHTML = state.routes.map((r, i) => {
-        const picked = r.id === displayedRouteId ? "picked" : "";
-        const label = getToeLabel(r, i);
-        const title = r.routeName || r.bakery || `පාර ${i + 1}`;
-        return `<button type="button" class="toe-orb ${tintCls} ${picked}" title="${title}" onclick="onRoadOrbClick(${i})">${label}</button>`;
-      }).join("");
-    }
     function syncSketchDockUI() {
       const nextBtn = document.getElementById("nextRoundOrb");
       const tomBtn = document.getElementById("tomorrowOrb");
@@ -707,7 +802,7 @@
       nextBtn.className = "mode-orb" + (vendorMode === "scheduled" ? " active-blue" : "");
       tomBtn.className = "mode-orb" + (vendorMode === "finished" ? " active-grey" : "");
       startBtn.className = "start-now-orb" + (vendorMode === "approaching" ? " live-red" : "");
-      renderFootprintToes();
+      renderTigerPawToes();
     }
     function onStartNowClick() {
       if (vendorMode === "approaching") {
@@ -769,7 +864,6 @@
       showUiToast(`✅ ${vendorMode === "finished" ? "හෙට (අළු)" : "අද (නිල්)"} Save වුණා`);
     }
 
-    /* Toggle route visibility in ALL colors (green / blue / grey / red) */
     function onRoadOrbClick(idx) {
       const r = state.routes[idx];
       if (!r) { openAddRoadModeModal(); return; }
@@ -793,7 +887,7 @@
       }
       syncSketchDockUI();
       publishLiveGpsToCloud(r, state.me, currentHeadingDeg, 5, true, "gps");
-      showUiToast(`🛣️ ${r.routeName || `පාර ${idx + 1}`}`);
+      showUiToast(`🛣️ ${r.routeName || (FALLBACK_LABELS[idx] || idx + 1)}`);
     }
 
     /* Add Road -> Auto Mode / Manual Mode */
@@ -804,8 +898,7 @@
       document.getElementById("addRoadModeModal").classList.remove("hidden");
     }
     function chooseNewRoadMode(mode) {
-      const rawName = document.getElementById("newRoadNameInput").value.trim();
-      const routeName = rawName || "";
+      const routeName = document.getElementById("newRoadNameInput").value.trim();
       const bakery = document.getElementById("newRoadBakeryInput").value.trim() || "බේකරි";
       document.getElementById("addRoadModeModal").classList.add("hidden");
       if (mode === "manual") {
@@ -1262,6 +1355,7 @@
       document.getElementById("bottomDock").classList.toggle("hidden", isV || isManualDrawing);
       syncSketchDockUI();
       if (isV) {
+        bindTigerPawScroll();
         if (meMarker) map.removeLayer(meMarker); if (pinMarker) map.removeLayer(pinMarker);
         vanMarkersMap.forEach(m => map.removeLayer(m)); vanMarkersMap.clear(); tetherLinesMap.forEach(l => map.removeLayer(l)); tetherLinesMap.clear();
         bellLinkLinesMap.forEach(l => map.removeLayer(l)); bellLinkLinesMap.clear(); clusterMarkersMap.forEach(m => map.removeLayer(m)); clusterMarkersMap.clear();
