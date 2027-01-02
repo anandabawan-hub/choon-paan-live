@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.44 Tiger Paw Smooth Orbit</title>
+  <title>ChoonPaan Radar — v4.45 Tiger Paw Corner Orbit</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -75,8 +75,8 @@
 
     /* Sketch Vendor Controls (NO background box) */
     .sketch-dock {
-      position: fixed; left: 10px; right: 8px; bottom: 8px; z-index: 700;
-      display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
+      position: fixed; left: 10px; right: 0; bottom: 0; z-index: 700;
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 8px;
       pointer-events: none;
     }
     .left-pair {
@@ -100,25 +100,24 @@
       font-size: 11.5px; font-weight: 900; line-height: 1.15;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       text-align: center; cursor: pointer; box-shadow: 0 10px 24px rgba(0,0,0,0.36);
-      flex-shrink: 0; margin-bottom: 54px; margin-right: 4px;
+      flex-shrink: 0; margin-bottom: 64px; margin-right: 12px;
     }
     .start-now-orb.live-red { background: #dc2626; border-color: #fecaca; }
 
-    /* Tiger Paw v14: Soft radial mask fade, NO hard clipping, clean gap from START NOW */
+    /* Tiger Paw v15: Bottom-right -45° corner placement, --paw-scale ready, smooth orbit */
     .tiger-paw-stage {
+      --paw-scale: 1;
+      --paw-fill: #090d16;
       position: relative;
-      width: 220px;
-      height: 220px;
+      width: calc(210px * var(--paw-scale));
+      height: calc(210px * var(--paw-scale));
       pointer-events: auto;
       touch-action: none;
       user-select: none;
       overflow: visible;
       flex-shrink: 0;
-      margin-right: -18px;
-      margin-bottom: -18px;
-      -webkit-mask-image: radial-gradient(circle at 72% 76%, #000 56%, rgba(0,0,0,0.55) 74%, transparent 92%);
-      mask-image: radial-gradient(circle at 72% 76%, #000 56%, rgba(0,0,0,0.55) 74%, transparent 92%);
-      --paw-fill: #090d16;
+      margin-right: calc(-14px * var(--paw-scale));
+      margin-bottom: calc(-14px * var(--paw-scale));
     }
     .tiger-paw-stage.tint-blue { --paw-fill: #1d4ed8; }
     .tiger-paw-stage.tint-grey { --paw-fill: #475569; }
@@ -128,10 +127,12 @@
       position: absolute;
       right: 0;
       bottom: 0;
-      width: 240px;
-      height: 256px;
+      width: 100%;
+      height: 100%;
       overflow: visible;
-      filter: drop-shadow(0 6px 14px rgba(0,0,0,0.36));
+      transform: rotate(-45deg);
+      transform-origin: 82% 85%;
+      filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.36));
     }
     .toe-shape {
       fill: var(--paw-fill);
@@ -163,10 +164,10 @@
     }
     .paw-sole-caption {
       position: absolute;
-      right: 76px;
-      bottom: 62px;
+      right: calc(58px * var(--paw-scale));
+      bottom: calc(48px * var(--paw-scale));
       color: #fde047;
-      font-size: 9.5px;
+      font-size: calc(9.5px * var(--paw-scale));
       font-weight: 900;
       line-height: 1.05;
       text-align: center;
@@ -399,7 +400,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.44-paw-smooth-orbit</span>
+      <span class="welcome-ver">v4.45-paw-corner-orbit</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -444,7 +445,7 @@
     <button class="menu-item" onclick="clearSavedRoutes()">🗑️ සියලු පාරවල් මකන්න</button>
   </div>
 
-  <!-- Sketch Vendor Controls + Tiger Paw v14 Smooth Orbit -->
+  <!-- Sketch Vendor Controls + Tiger Paw v15 Corner Orbit -->
   <div class="sketch-dock hidden" id="sketchDock">
     <div class="left-pair">
       <button type="button" class="mode-orb" id="nextRoundOrb" onclick="onModeOrbClick('scheduled')">මීළඟ<br>වටය</button>
@@ -457,10 +458,10 @@
     </button>
 
     <div class="tiger-paw-stage" id="tigerPawStage">
-      <svg class="paw-exact-svg" viewBox="-160 -160 1120 1140" id="pawExactSvg">
+      <svg class="paw-exact-svg" viewBox="0 0 800 920" id="pawExactSvg">
         <defs>
           <clipPath id="pawEdgeClip">
-            <rect x="-220" y="-220" width="1240" height="1280" />
+            <rect x="-240" y="-240" width="1280" height="1360" />
           </clipPath>
         </defs>
         <g id="pawSoleLayer"></g>
@@ -635,6 +636,11 @@
     let vendorIdlePresence = null, uiToastTimer = null, lastHeadingPublishMs = 0, lastRtdbPublishMs = 0, lastIdleHeartbeatMs = 0;
     const lastAlarmFiredMap = new Map();
 
+    function setPawScale(scale) {
+      const stage = document.getElementById("tigerPawStage");
+      if (stage) stage.style.setProperty("--paw-scale", String(scale));
+    }
+
     function nowServerMs() { return Date.now() + serverTimeOffsetMs; }
     function fmtAmPmFrom24(hhmm) {
       const [h, m] = String(hhmm || "08:00").split(":").map(Number);
@@ -711,7 +717,7 @@
       const toesLayer = document.getElementById("pawToesLayer");
       if (!soleLayer || !toesLayer) return;
 
-      const pawBaseRot = -68, cx = 400, cy = 768;
+      const pawBaseRot = -23, cx = 400, cy = 768;
       soleLayer.innerHTML = `<g transform="translate(${cx}, ${cy}) rotate(${pawBaseRot}) translate(${-cx}, ${-cy})"><path class="sole-shape" onclick="openAddRoadModeModal()" d="M348 524 L452 524 C492 524, 508 554, 530 582 C552 608, 594 622, 608 678 C624 744, 590 818, 524 838 C478 852, 444 812, 400 812 C356 812, 322 852, 276 838 C210 818, 176 744, 192 678 C206 622, 248 608, 270 582 C292 554, 308 524, 348 524 Z" /></g>`;
 
       const totalLetters = TOE_LETTERS.length;
