@@ -104,60 +104,65 @@
     }
     .start-now-orb.live-red { background: #dc2626; border-color: #fecaca; }
 
-    /* Tiger Paw v9 Angled to Bottom-Right Corner */
+    /* Tiger Paw v9: NO white outline, emerges from bottom, vanishes at right vertical edge */
     .tiger-paw-stage {
-      position: relative;
-      width: 228px;
-      height: 228px;
+      position: fixed;
+      right: 0;
+      bottom: 0;
+      width: 236px;
+      height: 224px;
       pointer-events: auto;
       touch-action: none;
       user-select: none;
-      overflow: visible;
+      overflow: hidden;
       flex-shrink: 0;
       --paw-fill: #0f172a;
-      --paw-stroke: #ffffff;
+      --paw-stroke: transparent;
+      -webkit-mask-image: linear-gradient(to right, #000 0%, #000 76%, rgba(0,0,0,0.35) 91%, transparent 100%),
+                           linear-gradient(to top, #000 0%, #000 94%, transparent 100%);
+      -webkit-mask-composite: source-in;
+      mask-image: linear-gradient(to right, #000 0%, #000 76%, rgba(0,0,0,0.35) 91%, transparent 100%),
+                  linear-gradient(to top, #000 0%, #000 94%, transparent 100%);
+      mask-composite: intersect;
     }
-    .tiger-paw-stage.tint-blue { --paw-fill: #1d4ed8; --paw-stroke: #dbeafe; }
-    .tiger-paw-stage.tint-grey { --paw-fill: #475569; --paw-stroke: #f1f5f9; }
-    .tiger-paw-stage.tint-red  { --paw-fill: #b91c1c; --paw-stroke: #fee2e2; }
+    .tiger-paw-stage.tint-blue { --paw-fill: #1d4ed8; }
+    .tiger-paw-stage.tint-grey { --paw-fill: #475569; }
+    .tiger-paw-stage.tint-red  { --paw-fill: #b91c1c; }
 
     .paw-exact-svg {
       position: absolute;
-      right: -14px;
-      bottom: -14px;
-      width: 236px;
-      height: 256px;
-      transform: rotate(-45deg);
+      right: -28px;
+      bottom: -24px;
+      width: 256px;
+      height: 272px;
+      transform: rotate(-45deg) translateY(var(--paw-scroll-y, 0px));
       transform-origin: center;
       overflow: visible;
-      filter: drop-shadow(0 6px 16px rgba(0,0,0,0.35));
+      filter: drop-shadow(0 6px 14px rgba(0,0,0,0.28));
+      transition: transform 0.14s ease-out;
     }
     .toe-shape {
       fill: var(--paw-fill);
-      stroke: var(--paw-stroke);
-      stroke-width: 7;
-      stroke-linejoin: round;
+      stroke: none;
+      stroke-width: 0;
       cursor: pointer;
-      transition: filter 0.15s ease;
+      transition: fill 0.15s ease;
     }
     .claw-shape {
       fill: var(--paw-fill);
-      stroke: var(--paw-stroke);
-      stroke-width: 4;
-      stroke-linejoin: round;
+      stroke: none;
+      stroke-width: 0;
       pointer-events: none;
     }
     .sole-shape {
       fill: var(--paw-fill);
-      stroke: var(--paw-stroke);
-      stroke-width: 9;
-      stroke-linejoin: round;
+      stroke: none;
+      stroke-width: 0;
       cursor: pointer;
     }
-    .toe-group.selected .toe-shape {
+    .toe-group.selected .toe-shape,
+    .toe-group.selected .claw-shape {
       fill: #f59e0b;
-      stroke: #fde047;
-      stroke-width: 11;
     }
     .toe-letter {
       fill: #ffffff;
@@ -169,8 +174,8 @@
     }
     .paw-sole-caption {
       position: absolute;
-      right: 26px;
-      bottom: 24px;
+      right: 34px;
+      bottom: 22px;
       color: #fde047;
       font-size: 10.5px;
       font-weight: 900;
@@ -450,7 +455,7 @@
     <button class="menu-item" onclick="clearSavedRoutes()">🗑️ සියලු පාරවල් මකන්න</button>
   </div>
 
-  <!-- Sketch Vendor Controls + Tiger Paw v9 with a, b, c, d & scroll/tap -->
+  <!-- Sketch Vendor Controls + Tiger Paw v9 with a, b, c, d & circular scroll/drag -->
   <div class="sketch-dock hidden" id="sketchDock">
     <div class="left-pair">
       <button type="button" class="mode-orb" id="nextRoundOrb" onclick="onModeOrbClick('scheduled')">මීළඟ<br>වටය</button>
@@ -613,6 +618,7 @@
     let displayedRouteId = null;
     let displayedRouteColor = null;
     let selectedToeIndex = -1;
+    let pawScrollOffset = 0;
 
     let vendorVanVisible = true, idleBellModeActive = false;
     let pendingBellCtx = null, selectedBellToneId = 1, pendingDetectorActive = false, audioCtx = null, detectorTimer = null;
@@ -662,7 +668,7 @@
     }
     function showUiToast(text) { const el = document.getElementById("uiToast"); el.textContent = text; el.classList.remove("hidden"); clearTimeout(uiToastTimer); uiToastTimer = setTimeout(() => el.classList.add("hidden"), 2400); }
 
-    /* Tiger Paw v9 SVG builder with a, b, c, d & tap/scroll */
+    /* Tiger Paw v9 SVG builder with circular a, b, c, d & NO white outline */
     function buildClawPathV9(rx, ry, clawLen) {
       const baseLeftX = -rx * 0.38;
       const baseRightX = rx * 0.38;
@@ -680,6 +686,23 @@
       return `M ${baseLeftX.toFixed(1)} ${baseY.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${tipX.toFixed(1)} ${tipY.toFixed(1)} C ${c3x.toFixed(1)} ${c3y.toFixed(1)}, ${c4x.toFixed(1)} ${c4y.toFixed(1)}, ${baseRightX.toFixed(1)} ${baseY.toFixed(1)} Z`;
     }
 
+    function applyPawScrollVisual() {
+      const svg = document.getElementById("pawExactSvg");
+      if (!svg) return;
+      const clampedY = Math.max(-28, Math.min(28, pawScrollOffset));
+      svg.style.setProperty("--paw-scroll-y", `${clampedY.toFixed(1)}px`);
+    }
+
+    function rotateSelectedToe(deltaStep) {
+      const n = TOE_LETTERS.length;
+      selectedToeIndex = ((selectedToeIndex < 0 ? 0 : selectedToeIndex) + deltaStep % n + n) % n;
+      pawScrollOffset += deltaStep * 9;
+      if (Math.abs(pawScrollOffset) > 28) pawScrollOffset = deltaStep > 0 ? -18 : 18;
+      renderTigerPawV9();
+      applyPawScrollVisual();
+      showUiToast(`🐾 ඇඟිල්ල: ${TOE_LETTERS[selectedToeIndex]}`);
+    }
+
     function renderTigerPawV9() {
       const svg = document.getElementById("pawExactSvg");
       if (!svg) return;
@@ -690,18 +713,23 @@
         { angle:  15, rx: 68, ry: 90, gap: 40, clawLen: 130, letter: "c" },
         { angle:  44, rx: 48, ry: 74, gap: 40, clawLen: 108, letter: "d" }
       ];
+      const baseIndices = [0, 1, 2, 3];
+      const shift = selectedToeIndex < 0 ? 0 : selectedToeIndex;
+      const ordered = baseIndices.map(i => ({ spec: toesSpec[(i + shift) % toesSpec.length], slotIdx: (i + shift) % toesSpec.length }));
+
       const sole = `<path class="sole-shape" onclick="openAddRoadModeModal()" d="M348 524 L452 524 C492 524, 508 554, 530 582 C552 608, 594 622, 608 678 C624 744, 590 818, 524 838 C478 852, 444 812, 400 812 C356 812, 322 852, 276 838 C210 818, 176 744, 192 678 C206 622, 248 608, 270 582 C292 554, 308 524, 348 524 Z" />`;
-      const toesHtml = toesSpec.map((t, idx) => {
-        const rad = (t.angle - 90) * Math.PI / 180;
-        const rimDist = t.angle === 0 ? 244 : (Math.abs(t.angle) < 25 ? 248 : 235);
-        const toeCenterDist = rimDist + t.gap + t.ry;
+      const toesHtml = ordered.map(({ spec: t, slotIdx }, posIdx) => {
+        const slot = toesSpec[posIdx];
+        const rad = (slot.angle - 90) * Math.PI / 180;
+        const rimDist = slot.angle === 0 ? 244 : (Math.abs(slot.angle) < 25 ? 248 : 235);
+        const toeCenterDist = rimDist + slot.gap + slot.ry;
         const tx = cx + Math.cos(rad) * toeCenterDist;
         const ty = cy + Math.sin(rad) * toeCenterDist;
-        const scaleX = t.angle < 0 ? 1 : -1;
+        const scaleX = slot.angle < 0 ? 1 : -1;
         const clawD = buildClawPathV9(t.rx, t.ry, t.clawLen);
         const toeD = `M 0 ${-t.ry} C ${t.rx * 0.85} ${-t.ry}, ${t.rx * 1.12} ${-t.ry * 0.50}, ${t.rx * 1.06} ${t.ry * 0.08} C ${t.rx * 1.00} ${t.ry * 0.66}, ${t.rx * 0.68} ${t.ry}, 0 ${t.ry} C ${-t.rx * 0.68} ${t.ry}, ${-t.rx * 1.00} ${t.ry * 0.66}, ${-t.rx * 1.06} ${t.ry * 0.08} C ${-t.rx * 1.12} ${-t.ry * 0.50}, ${-t.rx * 0.85} ${-t.ry}, 0 ${-t.ry} Z`;
-        const selCls = selectedToeIndex === idx ? "selected" : "";
-        return `<g class="toe-group ${selCls}" transform="translate(${tx.toFixed(1)}, ${ty.toFixed(1)}) rotate(${t.angle})" onclick="onPawToeTap(${idx})"><path class="toe-shape" d="${toeD}" /><g transform="scale(${scaleX}, 1)"><path class="claw-shape" d="${clawD}" /></g><text class="toe-letter" x="0" y="6" transform="rotate(${-t.angle})">${t.letter}</text></g>`;
+        const selCls = posIdx === 0 && selectedToeIndex >= 0 ? "selected" : "";
+        return `<g class="toe-group ${selCls}" transform="translate(${tx.toFixed(1)}, ${ty.toFixed(1)}) rotate(${slot.angle})" onclick="onPawToeTap(${slotIdx})"><path class="toe-shape" d="${toeD}" /><g transform="scale(${scaleX}, 1)"><path class="claw-shape" d="${clawD}" /></g><text class="toe-letter" x="0" y="6" transform="rotate(${-slot.angle})">${t.letter}</text></g>`;
       }).join("");
       svg.innerHTML = sole + toesHtml;
     }
@@ -725,23 +753,42 @@
       const stage = document.getElementById("tigerPawStage");
       if (!stage || stage._scrollBound) return;
       stage._scrollBound = true;
+      let wheelAcc = 0;
       stage.addEventListener("wheel", (e) => {
         e.preventDefault();
-        const step = e.deltaY > 0 ? 1 : -1;
-        selectedToeIndex = (selectedToeIndex < 0 ? 0 : selectedToeIndex + step + TOE_LETTERS.length) % TOE_LETTERS.length;
-        renderTigerPawV9();
-        showUiToast(`🐾 ඇඟිල්ල: ${TOE_LETTERS[selectedToeIndex]}`);
+        wheelAcc += (e.deltaY || e.deltaX || 0);
+        pawScrollOffset = Math.max(-28, Math.min(28, pawScrollOffset + (e.deltaY > 0 ? 5 : -5)));
+        applyPawScrollVisual();
+        if (Math.abs(wheelAcc) >= 36) {
+          rotateSelectedToe(wheelAcc > 0 ? 1 : -1);
+          wheelAcc = 0;
+        }
       }, { passive: false });
-      let touchStartY = 0;
-      stage.addEventListener("touchstart", (e) => { if (e.touches.length) touchStartY = e.touches[0].clientY; }, { passive: true });
+
+      let touchStartX = 0, touchStartY = 0, touchMoved = false;
+      stage.addEventListener("touchstart", (e) => {
+        if (!e.touches.length) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        touchMoved = false;
+      }, { passive: true });
+      stage.addEventListener("touchmove", (e) => {
+        if (!e.touches.length) return;
+        const dx = e.touches[0].clientX - touchStartX;
+        const dy = e.touches[0].clientY - touchStartY;
+        if (Math.hypot(dx, dy) > 10) touchMoved = true;
+        pawScrollOffset = Math.max(-28, Math.min(28, (dy - dx) * 0.35));
+        applyPawScrollVisual();
+      }, { passive: true });
       stage.addEventListener("touchend", (e) => {
+        const endX = e.changedTouches?.[0]?.clientX ?? touchStartX;
         const endY = e.changedTouches?.[0]?.clientY ?? touchStartY;
-        const dy = touchStartY - endY;
-        if (Math.abs(dy) > 22) {
-          const step = dy > 0 ? 1 : -1;
-          selectedToeIndex = (selectedToeIndex < 0 ? 0 : selectedToeIndex + step + TOE_LETTERS.length) % TOE_LETTERS.length;
-          renderTigerPawV9();
-          showUiToast(`🐾 ඇඟිල්ල: ${TOE_LETTERS[selectedToeIndex]}`);
+        const delta = (touchStartY - endY) + (endX - touchStartX);
+        if (touchMoved && Math.abs(delta) > 22) {
+          rotateSelectedToe(delta > 0 ? 1 : -1);
+        } else {
+          pawScrollOffset = 0;
+          applyPawScrollVisual();
         }
       }, { passive: true });
     }
@@ -772,6 +819,7 @@
       document.getElementById("startNowOrb").className = "start-now-orb" + (vendorMode === "approaching" ? " live-red" : "");
       syncPawTint();
       renderTigerPawV9();
+      applyPawScrollVisual();
     }
     function onStartNowClick() {
       if (vendorMode === "approaching") { resetVendorToIdleGreen("🟢 සජීවී කොළ පාටට ආවා"); }
