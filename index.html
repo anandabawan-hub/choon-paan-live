@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ChoonPaan Radar — v4.34 Realistic Tiger Paw</title>
+  <title>ChoonPaan Radar — v4.35 Corner Tiger Paw</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -95,7 +95,7 @@
 
     .start-now-orb {
       pointer-events: auto;
-      width: 94px; height: 94px; border-radius: 50%;
+      width: 92px; height: 92px; border-radius: 50%;
       border: 3.5px solid #fff; background: #16a34a; color: #fff;
       font-size: 13.5px; font-weight: 900; line-height: 1.15;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -104,36 +104,40 @@
     }
     .start-now-orb.live-red { background: #dc2626; border-color: #fecaca; }
 
-    /* Realistic Tiger Paw Radial Scroll Widget */
+    /* Corner-Aligned Tiger Paw Radial Scroll Widget */
     .tiger-paw-stage {
       position: relative;
-      width: 192px;
-      height: 196px;
+      width: 218px;
+      height: 218px;
       pointer-events: auto;
       touch-action: none;
       user-select: none;
       overflow: hidden;
       flex-shrink: 0;
       --paw-fill: #0f172a;
+      --paw-stroke: #ffffff;
     }
-    .tiger-paw-stage.tint-blue { --paw-fill: #1d4ed8; }
-    .tiger-paw-stage.tint-grey { --paw-fill: #475569; }
-    .tiger-paw-stage.tint-red { --paw-fill: #b91c1c; }
+    .tiger-paw-stage.tint-blue { --paw-fill: #1d4ed8; --paw-stroke: #dbeafe; }
+    .tiger-paw-stage.tint-grey { --paw-fill: #475569; --paw-stroke: #f1f5f9; }
+    .tiger-paw-stage.tint-red  { --paw-fill: #b91c1c; --paw-stroke: #fee2e2; }
 
     .paw-sole-wrap {
       position: absolute;
-      right: 10px;
-      bottom: 8px;
-      width: 104px;
-      height: 92px;
+      right: -2px;
+      bottom: -2px;
+      width: 122px;
+      height: 112px;
       cursor: pointer;
       z-index: 4;
-      filter: drop-shadow(0 6px 14px rgba(0,0,0,0.38));
+      filter: drop-shadow(0 -2px 10px rgba(0,0,0,0.35));
     }
     .paw-sole-svg { width: 100%; height: 100%; display: block; }
     .paw-sole-label {
       position: absolute;
-      inset: 14px 10px 6px 10px;
+      right: 12px;
+      bottom: 12px;
+      width: 78px;
+      height: 64px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -143,6 +147,7 @@
       font-weight: 900;
       line-height: 1.15;
       text-align: center;
+      transform: rotate(-45deg);
       pointer-events: none;
     }
 
@@ -154,16 +159,15 @@
     }
     .paw-toe-node {
       position: absolute;
-      width: 54px;
-      height: 76px;
-      margin: -38px 0 0 -27px;
+      width: 56px;
+      height: 92px;
+      margin: -46px 0 0 -28px;
       cursor: pointer;
       pointer-events: auto;
       display: flex;
       align-items: flex-end;
       justify-content: center;
-      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.35));
-      transition: filter 0.15s ease;
+      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.38));
     }
     .paw-toe-svg {
       position: absolute;
@@ -175,10 +179,10 @@
     .paw-toe-text {
       position: relative;
       z-index: 2;
-      margin-bottom: 11px;
+      margin-bottom: 13px;
       max-width: 38px;
       color: #fff;
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 900;
       line-height: 1;
       text-align: center;
@@ -189,7 +193,7 @@
     }
     .paw-toe-node.picked .paw-toe-path {
       stroke: #fde047;
-      stroke-width: 4;
+      stroke-width: 4.5;
     }
 
     /* Minimal Recording Bar */
@@ -373,7 +377,7 @@
     }
 
     .ui-toast {
-      position: fixed; left: 50%; bottom: 204px; transform: translateX(-50%); z-index: 1200;
+      position: fixed; left: 50%; bottom: 222px; transform: translateX(-50%); z-index: 1200;
       padding: 7px 13px; border-radius: 999px; background: rgba(15,23,42,0.95); color: #fff;
       font-size: 11px; font-weight: 800; white-space: nowrap;
     }
@@ -382,7 +386,7 @@
     .pin-wrap { position: relative; width: 24px; height: 24px; }
     .pin-core { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #f59e0b; border: 2px solid #0f172a; }
 
-    .gmaps-fab { position: fixed; right: 12px; bottom: 204px; z-index: 640; width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(15,23,42,0.2); background: #fff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,0.22); }
+    .gmaps-fab { position: fixed; right: 12px; bottom: 222px; z-index: 640; width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(15,23,42,0.2); background: #fff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,0.22); }
     .bottom-dock { position: fixed; left: 8px; right: 8px; bottom: 10px; z-index: 610; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; pointer-events: none; }
     .dock-col { min-width: 0; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
     .dock-col.empty { visibility: hidden; }
@@ -422,7 +426,7 @@
   <div class="welcome-backdrop" id="welcomeScreen">
     <div class="welcome-card">
       <h1 class="welcome-title">🍞 ChoonPaan Radar</h1>
-      <span class="welcome-ver">v4.34-realistic-paw</span>
+      <span class="welcome-ver">v4.35-corner-paw</span>
       <div class="welcome-choice">
         <button class="welcome-btn" onclick="enterFromWelcome('customer')">🛒<span>Customer</span></button>
         <button class="welcome-btn primary" onclick="enterFromWelcome('vendor')">🚐<span>Vendor</span></button>
@@ -467,7 +471,7 @@
     <button class="menu-item" onclick="clearSavedRoutes()">🗑️ සියලු පාරවල් මකන්න</button>
   </div>
 
-  <!-- Sketch Vendor Controls + Realistic Tiger Paw Radial Scroll -->
+  <!-- Sketch Vendor Controls + Corner-Aligned Tiger Paw Radial Scroll -->
   <div class="sketch-dock hidden" id="sketchDock">
     <div class="left-pair">
       <button type="button" class="mode-orb" id="nextRoundOrb" onclick="onModeOrbClick('scheduled')">මීළඟ<br>වටය</button>
@@ -482,9 +486,10 @@
     <div class="tiger-paw-stage" id="tigerPawStage">
       <div class="paw-toes-layer" id="pawToesLayer"></div>
       <div class="paw-sole-wrap" onclick="openAddRoadModeModal()" title="ගමන් පථය +">
-        <svg class="paw-sole-svg" viewBox="0 0 120 106">
-          <path d="M60 12 C74 12, 82 28, 96 34 C112 41, 116 62, 106 80 C98 94, 79 98, 60 95 C41 98, 22 94, 14 80 C4 62, 8 41, 24 34 C38 28, 46 12, 60 12 Z"
-            fill="var(--paw-fill, #0f172a)" stroke="#ffffff" stroke-width="4.5" stroke-linejoin="round" />
+        <!-- Triangular/lobed paw sole aligned parallel to the bottom-right 45° corner -->
+        <svg class="paw-sole-svg" viewBox="0 0 140 128">
+          <path d="M138 126 L18 126 C8 126, 4 114, 12 104 C28 84, 58 62, 86 44 C104 32, 124 22, 134 26 C139 28, 139 40, 139 62 Z"
+            fill="var(--paw-fill, #0f172a)" stroke="var(--paw-stroke, #ffffff)" stroke-width="4.5" stroke-linejoin="round" />
         </svg>
         <div class="paw-sole-label"><span>ගමන්</span><span>පථය</span></div>
       </div>
@@ -690,7 +695,7 @@
     }
     function showUiToast(text) { const el = document.getElementById("uiToast"); el.textContent = text; el.classList.remove("hidden"); clearTimeout(uiToastTimer); uiToastTimer = setTimeout(() => el.classList.add("hidden"), 2400); }
 
-    /* Realistic Tiger Paw SVG Rendering & Scroll */
+    /* Corner-Aligned Tiger Paw SVG Rendering & Scroll */
     function getPawItems() {
       const items = state.routes.map((r, i) => {
         const nm = (r.routeName || "").trim();
@@ -714,11 +719,12 @@
       else if (vendorMode === "approaching") stage.classList.add("tint-red");
 
       const items = getPawItems();
-      const cx = 192 - 10 - 52; // 130
-      const cy = 196 - 8 - 46;  // 142
-      const radius = 84;
-      const stepDeg = 35;
-      const baseStartDeg = 188;
+      // Center of sole pad near bottom-right corner
+      const cx = 158;
+      const cy = 160;
+      const radius = 92;
+      const stepDeg = 32;
+      const baseStartDeg = 186;
 
       const maxAngle = Math.max(0, (items.length - 3) * stepDeg);
       if (pawScrollAngleDeg < 0) pawScrollAngleDeg = 0;
@@ -737,10 +743,13 @@
           title="${item.route?.routeName || item.label}"
           onclick="if(!pawMoved){ onRoadOrbClick(${item.idx}); }"
         >
-          <svg class="paw-toe-svg" viewBox="0 0 64 92">
+          <!-- Realistic curved tiger claw + oval toe pad (not flower petals) -->
+          <svg class="paw-toe-svg" viewBox="0 0 64 106">
+            <path d="M32 2 C34 14, 43 22, 46 34 L38 36 C35 25, 31 18, 28 12 Z"
+              fill="var(--paw-stroke, #ffffff)" />
             <path class="paw-toe-path"
-              d="M32 4 C34 17, 42 25, 48 34 C56 46, 56 68, 46 80 C38 89, 26 89, 18 80 C8 68, 8 46, 16 34 C22 25, 30 17, 32 4 Z"
-              fill="var(--paw-fill, #0f172a)" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round" />
+              d="M32 28 C48 31, 56 50, 54 74 C52 92, 43 102, 32 102 C21 102, 12 92, 10 74 C8 50, 16 31, 32 28 Z"
+              fill="var(--paw-fill, #0f172a)" stroke="var(--paw-stroke, #ffffff)" stroke-width="3" stroke-linejoin="round" />
           </svg>
           <span class="paw-toe-text" style="transform: rotate(${(-rot).toFixed(1)}deg);">${item.label}</span>
         </div>`;
@@ -939,27 +948,18 @@
     function disableBellToneAlarm() { if (!pendingBellCtx) return; delete state.alarms[pendingBellCtx.key]; saveAlarmsStorage(); document.getElementById("bellToneModal").classList.add("hidden"); refreshCustomer(false); }
     function checkAlarmTriggers(key, vanPos, targetPt, nowMs) { if (isManualDrawing) return; const al = state.alarms[key]; if (!al || !al.enabled) return; const d = distM(vanPos, targetPt), lastFired = lastAlarmFiredMap.get(key) || 0; if (d <= al.meters && (nowMs - lastFired) > 25000) { lastAlarmFiredMap.set(key, nowMs); playBellTonePreview(al.toneId || 1); showUiToast(`🔔 Alarm (Tone ${al.toneId || 1})! ${Math.round(d)}m ළඟයි`); } }
 
-    /* Convert yellow pin/dot directly into Bell (🔔) when vendor has NO route marked (idle / scheduled / finished) */
     function syncCustomerPinMarkers(showDirectBell, mode = "idle") {
       if (state.role !== "customer" || isManualDrawing) { if (pinMarker) map.removeLayer(pinMarker); return; }
       idleBellModeActive = !!showDirectBell;
       if (idleBellModeActive) {
         if (meMarker) map.removeLayer(meMarker);
-        const anchorPt = state.hasPin ? state.pin : state.me;
-        const armed = !!state.alarms.idle?.enabled;
-        const color = STATUS_COLORS[mode] || STATUS_COLORS.idle;
+        const anchorPt = state.hasPin ? state.pin : state.me, armed = !!state.alarms.idle?.enabled, color = STATUS_COLORS[mode] || STATUS_COLORS.idle;
         const btnCls = mode === "scheduled" ? "scheduled-blue" : (mode === "finished" ? "finished-grey" : "standby-green");
         let infoText = "";
-        if (vendorIdlePresence && Number.isFinite(Number(vendorIdlePresence.liveLat))) {
-          const vanPos = [Number(vendorIdlePresence.liveLat), Number(vendorIdlePresence.liveLng)];
-          const d = distM(anchorPt, vanPos);
-          infoText = `${fmtDist(d)} · ${fmtMins(d)}`;
-          checkAlarmTriggers("idle", vanPos, anchorPt, nowServerMs());
-        }
+        if (vendorIdlePresence && Number.isFinite(Number(vendorIdlePresence.liveLat))) { const vanPos = [Number(vendorIdlePresence.liveLat), Number(vendorIdlePresence.liveLng)]; const d = distM(anchorPt, vanPos); infoText = `${fmtDist(d)} · ${fmtMins(d)}`; checkAlarmTriggers("idle", vanPos, anchorPt, nowServerMs()); }
         const labelText = (vendorIdlePresence?.routeName ? `${vendorIdlePresence.routeName} ` : "") + (mode === "finished" ? "හෙට" : (mode === "scheduled" ? "අද" : "LIVE"));
         const html = `<div class="bell-cluster-wrap" style="--st-color:${color}"><div class="bell-btn ${btnCls} ${armed ? "alarm-armed" : ""}" onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()" onclick="event.stopPropagation();openBellToneModal('idle',${anchorPt[0]},${anchorPt[1]},'${labelText.replace(/'/g,"")}')">🔔</div>${infoText ? `<div class="bell-info-plain">${infoText}</div>` : ""}</div>`;
-        pinMarker.setLatLng(anchorPt);
-        pinMarker.setIcon(L.divIcon({ className: "cluster-marker-host", html, iconSize: [0, 0], iconAnchor: [0, 0] }));
+        pinMarker.setLatLng(anchorPt); pinMarker.setIcon(L.divIcon({ className: "cluster-marker-host", html, iconSize: [0, 0], iconAnchor: [0, 0] }));
         if (!map.hasLayer(pinMarker)) pinMarker.addTo(map);
       } else {
         meMarker.setIcon(L.divIcon({ className: "", html: `<div class="me-wrap"><div class="me-core"></div></div>`, iconSize: [22, 22], iconAnchor: [11, 11] }));
@@ -1050,7 +1050,6 @@
       const r0 = routesToShow[0];
       const st = r0?.statusMode || "idle";
       const hasVendorRouteMarked = !!(r0 && Array.isArray(r0.coords) && r0.coords.length >= 2);
-      // When vendor has NO route marked, convert yellow dot directly to bell in idle, scheduled, and finished modes
       const useDirectBellPin = routesToShow.length > 0 && !hasVendorRouteMarked && (st === "idle" || st === "scheduled" || st === "finished");
       syncCustomerPinMarkers(useDirectBellPin, st);
 
